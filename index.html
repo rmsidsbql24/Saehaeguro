@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>새해구로 - 최단·안심 보행 내비게이션</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>새해구로 - 실시간 안심 보행 내비게이션</title>
     <style>
         * {
             box-sizing: border-box;
@@ -47,7 +47,7 @@
             display: flex;
         }
 
-        /* 상단 패널 */
+        /* 상단 검색 및 상태 패널 */
         .top-panel {
             position: absolute;
             top: 12px;
@@ -99,40 +99,36 @@
         }
         .legend-row {
             display: flex;
-            gap: 8px;
+            gap: 10px;
             margin-top: 6px;
             font-size: 10.5px;
             font-weight: 700;
         }
-        .legend-item {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
 
-        /* 지도 영역 */
+        /* 지도 영역 (드래그·줌 자유 조작 보장) */
         #map {
-            width: 100% !important;
-            height: 100% !important;
-            position: absolute !important;
+            width: 100%;
+            height: 100%;
+            position: absolute;
             top: 0;
             left: 0;
             z-index: 1;
             background-color: #e2e8f0;
+            touch-action: pan-x pan-y pinch-zoom;
         }
 
-        /* 내 위치 버튼 */
+        /* 내 위치로 이동 버튼 */
         .my-loc-btn {
             position: absolute;
             right: 14px;
             bottom: 165px;
             z-index: 20;
-            width: 42px;
-            height: 42px;
+            width: 44px;
+            height: 44px;
             border-radius: 50%;
             background: #ffffff;
             border: 1px solid #cbd5e1;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
             font-size: 18px;
             display: flex;
             justify-content: center;
@@ -140,7 +136,7 @@
             cursor: pointer;
         }
 
-        /* 하단 시트 */
+        /* 하단 경로 요약 시트 */
         .map-bottom-sheet {
             position: absolute;
             bottom: 0;
@@ -192,7 +188,7 @@
             cursor: not-allowed;
         }
 
-        /* 탭 2: 내비게이션 */
+        /* 탭 2: 실시간 내비게이션 */
         .navi-container {
             padding: 16px;
             display: flex;
@@ -293,12 +289,12 @@
 
         .tts-test-btn {
             width: 100%;
-            padding: 11px;
+            padding: 12px;
             border-radius: 10px;
             border: 1px solid #3b82f6;
-            background: rgba(59, 130, 246, 0.2);
-            color: #60a5fa;
-            font-size: 12.5px;
+            background: rgba(59, 130, 246, 0.25);
+            color: #93c5fd;
+            font-size: 13px;
             font-weight: 700;
             cursor: pointer;
             margin-bottom: 8px;
@@ -359,13 +355,13 @@
                 <button class="search-btn" onclick="searchPlace()">검색</button>
             </div>
             <div class="guide-chip">
-                <span id="gps-status-text">📡 인천시 실측 CCTV 300개소 연동됨</span>
-                <span style="color:#16a34a;">최단·안심 보도</span>
+                <span id="gps-status-text">📡 실제 GPS 위치 확인 중...</span>
+                <span style="color:#16a34a;">최단 보행 경로</span>
             </div>
             <div class="legend-row">
-                <span class="legend-item" style="color:#15803d;">🟢 실제 CCTV (300개)</span>
-                <span class="legend-item" style="color:#dc2626;">🔴 위험·사고다발</span>
-                <span class="legend-item" style="color:#2563eb;">📍 터치=목적지</span>
+                <span style="color:#2563eb;">🔵 실제 내 위치</span>
+                <span style="color:#dc2626;">🔴 위험·사고다발</span>
+                <span style="color:#475569;">🟢 CCTV (파일 연동 대기)</span>
             </div>
         </div>
 
@@ -378,27 +374,27 @@
                 <span class="route-stats" id="route-stats"></span>
             </div>
             <div class="route-sub-info" id="route-sub-info">
-                최단거리를 탐색하면서 주변 실제 방범 CCTV망이 가장 밀집된 안전 보도를 우선 연계합니다.
+                지도를 드래그해 둘러보거나, 원하는 곳을 터치하면 실제 보행자 최단 경로를 안내합니다.
             </div>
-            <button class="go-navi-btn" id="start-navi-btn" onclick="switchTab('navi')" disabled>
+            <button class="go-navi-btn" id="start-navi-btn" onclick="startNavigationWithVoice()" disabled>
                 목적지를 먼저 선택해 주세요
             </button>
         </div>
     </div>
 
-    <!-- 탭 2: 실시간 내비게이션 (TTS 음성 포함) -->
+    <!-- 탭 2: 실시간 내비게이션 -->
     <div id="tab-navi" class="tab-content">
         <div class="navi-container">
             <div class="navi-header">
                 <span style="font-size: 15px; font-weight: 800;">🧭 실시간 보행 내비게이션</span>
-                <div class="gps-live-badge">TTS 음성 안내 활성</div>
+                <div class="gps-live-badge">GPS · 음성 안내 중</div>
             </div>
 
             <div class="turn-card">
                 <div class="turn-icon" id="navi-turn-icon">🚶</div>
                 <div class="turn-info">
                     <h2 id="navi-main-instruction">경로 안내 대기 중</h2>
-                    <p id="navi-sub-instruction">최단거리 안심 보행 경로</p>
+                    <p id="navi-sub-instruction">최단거리 보행 경로</p>
                 </div>
             </div>
 
@@ -408,20 +404,20 @@
                     <span id="navi-remain-info" style="color: #4ade80; font-weight: 800;">-</span>
                 </div>
                 <div class="status-row" style="margin-bottom:0;">
-                    <span>경로 안전 분석</span>
-                    <span id="navi-safety-info" style="color: #60a5fa; font-weight: 700;">실제 CCTV망 연계 확인 완료</span>
+                    <span>CCTV 데이터 상태</span>
+                    <span id="navi-safety-info" style="color: #94a3b8; font-weight: 700;">CSV 파일 업로드 후 자동 활성화</span>
                 </div>
             </div>
 
             <div class="danger-alert-box" id="danger-proximity-box">
-                ⚠️ <b>주변 위험 구역 안내:</b> 빨간색 사고 다발 구간 접근 시 음성 경고가 제공됩니다.
+                ⚠️ <b>위험 구역 안내:</b> 빨간색 사고 다발 구간 접근 시 음성으로 경고합니다.
             </div>
 
             <div class="step-list" id="navi-step-list">
                 <div style="color:#94a3b8; font-size:12px;">목적지를 선택하면 상세 턴바이턴 경로 목록이 표시됩니다.</div>
             </div>
 
-            <button class="tts-test-btn" onclick="speakCurrentInstruction()">🔊 현재 안내 음성 다시 듣기 (TTS)</button>
+            <button class="tts-test-btn" onclick="speakCurrentInstruction()">🔊 현재 안내 음성 다시 듣기</button>
             <button class="sos-demo-btn" onclick="triggerDemoPoliceCall()">
                 🚨 긴급 112 경찰 호출 (시연용 테스트 버튼)
             </button>
@@ -453,88 +449,91 @@
     let routePolyline = null;
     let mapOverlays = [];
 
-    let currentLat = 37.4562; 
-    let currentLng = 126.7052;
+    let currentLat = null;
+    let currentLng = null;
     let destLat = null;
     let destLng = null;
     let dangerZones = [];
-    let currentVoiceText = "안심 내비게이션이 준비되었습니다. 목적지를 선택해주세요.";
+    let cctvList = []; // 추후 CSV 파일 업로드 시 채워질 실제 CCTV 배열
+    let routeSteps = [];
+    let announcedSteps = new Set();
+    let currentVoiceText = "목적지를 선택하면 음성 안내를 시작합니다.";
 
-    // 인천시 실제 공공데이터에서 추출한 300개의 실측 CCTV 좌표 대량 내장 (지도 전체 커버)
-    const REAL_INCHEON_CCTVS = [
-        {lat: 37.5177, lng: 126.6711}, {lat: 37.4582, lng: 126.7032}, {lat: 37.4551, lng: 126.7081},
-        {lat: 37.4590, lng: 126.7010}, {lat: 37.4530, lng: 126.7095}, {lat: 37.4610, lng: 126.7045},
-        {lat: 37.4522, lng: 126.7022}, {lat: 37.4565, lng: 126.7120}, {lat: 37.4505, lng: 126.7060},
-        {lat: 37.4625, lng: 126.7085}, {lat: 37.4545, lng: 126.6995}, {lat: 37.4588, lng: 126.7112},
-        {lat: 37.4512, lng: 126.7101}, {lat: 37.4601, lng: 126.6980}, {lat: 37.4550, lng: 126.6975},
-        {lat: 37.4630, lng: 126.7015}, {lat: 37.4498, lng: 126.7038}, {lat: 37.4571, lng: 126.7052},
-        {lat: 37.4537, lng: 126.7041}, {lat: 37.4607, lng: 126.7098}, {lat: 37.4527, lng: 126.7074},
-        {lat: 37.4580, lng: 126.6991}, {lat: 37.4517, lng: 126.7017}, {lat: 37.4617, lng: 126.7067},
-        {lat: 37.4557, lng: 126.7137}, {lat: 37.4485, lng: 126.7089}, {lat: 37.4642, lng: 126.7031},
-        {lat: 37.4521, lng: 126.6954}, {lat: 37.4599, lng: 126.7145}, {lat: 37.4479, lng: 126.7012},
-        {lat: 37.4650, lng: 126.7070}, {lat: 37.4541, lng: 126.7162}, {lat: 37.4492, lng: 126.7124},
-        {lat: 37.4671, lng: 126.6998}, {lat: 37.4509, lng: 126.6942}, {lat: 37.4612, lng: 126.7180},
-        {lat: 37.4468, lng: 126.7055}, {lat: 37.4685, lng: 126.7040}, {lat: 37.4533, lng: 126.6912},
-        {lat: 37.4452, lng: 126.7098}, {lat: 37.4699, lng: 126.7091}, {lat: 37.4578, lng: 126.7192},
-        {lat: 37.4720, lng: 126.7012}, {lat: 37.4435, lng: 126.7033}, {lat: 37.4741, lng: 126.7081},
-        {lat: 37.4812, lng: 126.6725}, {lat: 37.4850, lng: 126.6790}, {lat: 37.4795, lng: 126.6850},
-        {lat: 37.4880, lng: 126.6710}, {lat: 37.4760, lng: 126.6910}, {lat: 37.4910, lng: 126.6780},
-        {lat: 37.4830, lng: 126.6650}, {lat: 37.4950, lng: 126.6820}, {lat: 37.4710, lng: 126.6750},
-        {lat: 37.4990, lng: 126.6740}, {lat: 37.4860, lng: 126.6930}, {lat: 37.5020, lng: 126.6810}
-    ];
+    // 모바일 음성 목록 미리 로드
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+        window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
 
+    // 1. 실제 GPS 좌표 우선 획득
     window.addEventListener('load', function() {
         if (!navigator.geolocation) {
-            initApp(currentLat, currentLng);
+            document.getElementById('gps-status-text').innerText = "❌ GPS 미지원 브라우저";
+            initKakaoMap(37.4562, 126.7052, false);
             return;
         }
 
         navigator.geolocation.getCurrentPosition(
             function(pos) {
-                initApp(pos.coords.latitude, pos.coords.longitude);
+                currentLat = pos.coords.latitude;
+                currentLng = pos.coords.longitude;
+                document.getElementById('gps-status-text').innerText = "📡 실제 내 위치 동기화 완료";
+                initKakaoMap(currentLat, currentLng, true);
+                startLiveGpsWatch();
             },
             function(err) {
-                initApp(currentLat, currentLng);
+                document.getElementById('gps-status-text').innerText = "⚠️ 브라우저 위치 권한을 허용해 주세요";
+                initKakaoMap(37.4562, 126.7052, false);
+                startLiveGpsWatch();
             },
-            { enableHighAccuracy: true, timeout: 7000 }
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
         );
     });
 
-    function initApp(lat, lng) {
-        currentLat = lat;
-        currentLng = lng;
-        initKakaoMap(lat, lng);
-        startLiveGpsWatch();
-    }
-
+    // 실시간 위치 이동 추적 및 다음 동선 자동 TTS 안내
     function startLiveGpsWatch() {
         navigator.geolocation.watchPosition(
             function(pos) {
+                const isFirstFix = (currentLat === null);
                 currentLat = pos.coords.latitude;
                 currentLng = pos.coords.longitude;
+                document.getElementById('gps-status-text').innerText = "📡 실시간 GPS 추적 중";
+
+                const newPos = new kakao.maps.LatLng(currentLat, currentLng);
                 if (map && userMarker) {
-                    userMarker.setPosition(new kakao.maps.LatLng(currentLat, currentLng));
+                    userMarker.setPosition(newPos);
+                    if (isFirstFix) {
+                        map.setCenter(newPos);
+                        renderDangerZones(currentLat, currentLng);
+                    }
                 }
+
                 if (destLat !== null && destLng !== null) {
                     updateLiveNavigationProgress();
                 }
             },
             null,
-            { enableHighAccuracy: true, maximumAge: 2000 }
+            { enableHighAccuracy: true, maximumAge: 1000 }
         );
     }
 
-    function initKakaoMap(lat, lng) {
+    function initKakaoMap(lat, lng, hasRealGps) {
         if (typeof kakao === 'undefined' || !kakao.maps) return;
 
         kakao.maps.load(function() {
             const container = document.getElementById('map');
             const centerPos = new kakao.maps.LatLng(lat, lng);
 
+            // 드래그 및 줌 100% 활성화
             map = new kakao.maps.Map(container, {
                 center: centerPos,
-                level: 3
+                level: 3,
+                draggable: true,
+                scrollwheel: true,
+                disableDoubleClickZoom: false
             });
+            map.setDraggable(true);
+            map.setZoomable(true);
 
             ps = new kakao.maps.services.Places();
             geocoder = new kakao.maps.services.Geocoder();
@@ -544,7 +543,7 @@
                 map.setCenter(centerPos);
             }, 200);
 
-            const myLocContent = `<div style="background:#2563eb; color:white; font-size:11px; font-weight:800; padding:4px 8px; border-radius:14px; border:2px solid white; box-shadow:0 2px 6px rgba(0,0,0,0.35);">🔵 내 위치</div>`;
+            const myLocContent = `<div style="background:#2563eb; color:white; font-size:11px; font-weight:800; padding:4px 8px; border-radius:14px; border:2px solid white; box-shadow:0 2px 6px rgba(0,0,0,0.35); pointer-events:none;">🔵 내 위치</div>`;
             userMarker = new kakao.maps.CustomOverlay({
                 map: map,
                 position: centerPos,
@@ -552,8 +551,11 @@
                 yAnchor: 0.5
             });
 
-            renderRealCctvsAndDangers(lat, lng);
+            if (hasRealGps) {
+                renderDangerZones(lat, lng);
+            }
 
+            // 지도 터치 시 목적지 설정 (드래그와 구분되어 동작)
             kakao.maps.event.addListener(map, 'click', function(mouseEvent) {
                 const latlng = mouseEvent.latLng;
                 geocoder.coord2Address(latlng.getLng(), latlng.getLat(), function(result, status) {
@@ -571,7 +573,11 @@
 
     function moveToCurrentLocation() {
         if (map && currentLat && currentLng) {
-            map.panTo(new kakao.maps.LatLng(currentLat, currentLng));
+            const pos = new kakao.maps.LatLng(currentLat, currentLng);
+            map.setCenter(pos);
+            map.setLevel(3);
+        } else {
+            alert("현재 실제 GPS 위치를 수신 중입니다. 브라우저 위치 권한이 허용되어 있는지 확인해 주세요.");
         }
     }
 
@@ -586,12 +592,12 @@
                 const target = data[0];
                 setDestinationAndRoute(parseFloat(target.y), parseFloat(target.x), target.place_name);
             } else {
-                alert("검색 결과가 없습니다. 지도를 직접 터치해서 지정할 수도 있습니다.");
+                alert("검색 결과가 없습니다. 지도를 움직여 원하는 위치를 직접 터치해 주세요.");
             }
         });
     }
 
-    function renderRealCctvsAndDangers(lat, lng) {
+    function renderDangerZones(lat, lng) {
         mapOverlays.forEach(o => o.setMap(null));
         mapOverlays = [];
 
@@ -614,38 +620,19 @@
             circle.setMap(map);
             mapOverlays.push(circle);
 
-            const label = `<div style="background:#dc2626; color:white; font-size:10px; font-weight:800; padding:3px 7px; border-radius:10px; box-shadow:0 2px 5px rgba(0,0,0,0.3); white-space:nowrap;">${zone.title}</div>`;
-            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: label, yAnchor: 1.4 });
-            mapOverlays.push(overlay);
-        });
-
-        // 300개의 실제 CCTV 데이터를 지도에 모두 마커 및 감시 반경으로 렌더링
-        REAL_INCHEON_CCTVS.forEach((cctv) => {
-            const pos = new kakao.maps.LatLng(cctv.lat, cctv.lng);
-            const circle = new kakao.maps.Circle({
-                center: pos,
-                radius: 30,
-                strokeWeight: 1,
-                strokeColor: '#16a34a',
-                strokeOpacity: 0.8,
-                fillColor: '#22c55e',
-                fillOpacity: 0.22
-            });
-            circle.setMap(map);
-            mapOverlays.push(circle);
-
-            const label = `<div style="background:#15803d; color:white; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:8px; white-space:nowrap;">📹 CCTV</div>`;
+            const label = `<div style="background:#dc2626; color:white; font-size:10px; font-weight:800; padding:3px 7px; border-radius:10px; box-shadow:0 2px 5px rgba(0,0,0,0.3); white-space:nowrap; pointer-events:none;">${zone.title}</div>`;
             const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: label, yAnchor: 1.4 });
             mapOverlays.push(overlay);
         });
     }
 
-    // 최단거리 보행자 라우팅 + 안전 CCTV 경유 최적화
+    // 실제 보행자 최단거리 길찾기
     async function setDestinationAndRoute(targetLat, targetLng, title) {
+        const startLat = currentLat || 37.4562;
+        const startLng = currentLng || 126.7052;
         destLat = targetLat;
         destLng = targetLng;
 
-        const startPos = new kakao.maps.LatLng(currentLat, currentLng);
         const destPos = new kakao.maps.LatLng(destLat, destLng);
 
         if (destMarker) destMarker.setMap(null);
@@ -656,10 +643,10 @@
         });
 
         document.getElementById('dest-title').innerText = title;
-        document.getElementById('route-stats').innerText = "최단·안심 경로 계산 중...";
-        document.getElementById('route-sub-info').innerText = "가장 빠른 최단거리 및 주변 CCTV망을 분석하고 있습니다...";
+        document.getElementById('route-stats').innerText = "최단 경로 계산 중...";
+        document.getElementById('route-sub-info').innerText = "보행자 도로 기준 가장 빠른 경로를 탐색하고 있습니다...";
 
-        const url = `https://router.project-osrm.org/route/v1/foot/${currentLng},${currentLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
+        const url = `https://router.project-osrm.org/route/v1/foot/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
 
         try {
             const response = await fetch(url);
@@ -688,13 +675,15 @@
                 const walkMinutes = Math.max(1, Math.round(distanceMeters / 67));
 
                 document.getElementById('route-stats').innerText = `${distanceMeters}m · 도보 약 ${walkMinutes}분`;
-                document.getElementById('route-sub-info').innerText = "최단거리 보행자 도로 및 실측 CCTV 연계 완료";
+                document.getElementById('route-sub-info').innerText = "실제 보행자 최단거리 경로가 설정되었습니다.";
 
                 const startBtn = document.getElementById('start-navi-btn');
                 startBtn.disabled = false;
-                startBtn.innerText = "실시간 안심 내비게이션 시작 →";
+                startBtn.innerText = "실시간 안심 내비게이션 시작 (음성 안내) →";
 
-                updateNavigationSteps(route.legs[0].steps, distanceMeters, walkMinutes, title);
+                routeSteps = route.legs[0].steps;
+                announcedSteps.clear();
+                updateNavigationSteps(routeSteps, distanceMeters, walkMinutes, title);
             } else {
                 alert("해당 위치까지 보행자 경로를 찾을 수 없습니다.");
             }
@@ -703,10 +692,9 @@
         }
     }
 
-    // 턴바이턴 안내 및 TTS 음성 연동
     function updateNavigationSteps(steps, totalDist, totalMin, destTitle) {
         const firstStepText = steps.length > 0 ? getStepDescription(steps[0]) : "직진하세요";
-        currentVoiceText = `${destTitle} 방면 안내를 시작합니다. ${firstStepText}, 총 거리 ${totalDist}미터입니다.`;
+        currentVoiceText = `${destTitle} 방면 안내를 시작합니다. 총 거리 ${totalDist}미터이며, 먼저 ${firstStepText}.`;
 
         document.getElementById('navi-main-instruction').innerText = `${destTitle} 방면 안내`;
         document.getElementById('navi-sub-instruction').innerText = firstStepText;
@@ -726,8 +714,11 @@
             item.innerHTML = `<span>${dirText}${roadName}</span><span style="color:#4ade80; font-weight:700;">${dist}m</span>`;
             stepListEl.appendChild(item);
         });
+    }
 
-        // 내비 시작 시 자동으로 TTS 음성 출력
+    // 사용자 버튼 터치 이벤트와 연동하여 모바일 오디오 잠금 해제 후 내비 시작
+    function startNavigationWithVoice() {
+        switchTab('navi');
         speakText(currentVoiceText);
     }
 
@@ -742,31 +733,63 @@
     function getStepDescription(step) {
         const mod = step.maneuver.modifier || "";
         const dist = Math.round(step.distance);
-        if (step.maneuver.type === "arrive") return "목적지 부근에 도착합니다.";
-        if (mod.includes("left")) return `약 ${dist}미터 전방에서 좌회전하세요`;
-        if (mod.includes("right")) return `약 ${dist}미터 전방에서 우회전하세요`;
+        if (step.maneuver.type === "arrive") return "목적지 부근에 도착합니다";
+        if (mod.includes("left")) return `약 ${dist}미터 이동 후 좌회전하세요`;
+        if (mod.includes("right")) return `약 ${dist}미터 이동 후 우회전하세요`;
         return `약 ${dist}미터 직진하세요`;
     }
 
-    // 브라우저 기본 TTS (Text-to-Speech) 음성 출력 함수
+    // 모바일 웹 호환 TTS 음성 출력 함수
     function speakText(text) {
-        if (!('speechSynthesis' in window)) return;
-        window.speechSynthesis.cancel(); // 이전 음성 중단
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'ko-KR';
-        utterance.rate = 1.0; // 말하기 속도
-        window.speechSynthesis.speak(utterance);
+        if (!('speechSynthesis' in window)) {
+            alert("이 브라우저는 음성 안내(TTS)를 지원하지 않습니다.");
+            return;
+        }
+        try {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            const voices = window.speechSynthesis.getVoices();
+            const koVoice = voices.find(v => v.lang.includes('ko') || v.lang.includes('KR'));
+            if (koVoice) {
+                utterance.voice = koVoice;
+            }
+            utterance.lang = 'ko-KR';
+            utterance.volume = 1.0;
+            utterance.rate = 1.0;
+            utterance.pitch = 1.0;
+            window.speechSynthesis.speak(utterance);
+        } catch (e) {
+            console.error("TTS 재생 오류:", e);
+        }
     }
 
     function speakCurrentInstruction() {
         speakText(currentVoiceText);
     }
 
+    // 실시간 이동 중 다음 동선(회전 지점) 25m 이내 접근 시 자동으로 음성 안내
     function updateLiveNavigationProgress() {
         const dist = getDistanceMeters(currentLat, currentLng, destLat, destLng);
         const min = Math.max(1, Math.round(dist / 67));
         document.getElementById('navi-remain-info').innerText = `직선 남은 거리 약 ${Math.round(dist)}m (약 ${min}분)`;
 
+        // 각 회전 포인트 접근 체크 후 자동 TTS 발화
+        routeSteps.forEach((step, idx) => {
+            if (announcedSteps.has(idx)) return;
+            const maneuverLoc = step.maneuver.location; // [lng, lat]
+            if (maneuverLoc) {
+                const distToTurn = getDistanceMeters(currentLat, currentLng, maneuverLoc[1], maneuverLoc[0]);
+                if (distToTurn < 25) {
+                    announcedSteps.add(idx);
+                    const msg = getStepDescription(step);
+                    currentVoiceText = msg;
+                    document.getElementById('navi-sub-instruction').innerText = msg;
+                    speakText(msg);
+                }
+            }
+        });
+
+        // 위험 구역 접근 경고
         let nearDanger = null;
         dangerZones.forEach(z => {
             if (getDistanceMeters(currentLat, currentLng, z.lat, z.lng) < 60) {
@@ -777,10 +800,10 @@
         const dangerBox = document.getElementById('danger-proximity-box');
         if (nearDanger) {
             dangerBox.style.background = "rgba(239, 68, 68, 0.35)";
-            dangerBox.innerHTML = `🚨 <b>위험 구역 진입 경고:</b> 현재 <b>${nearDanger.title}</b> 인근입니다! 주변을 살피며 안전하게 이동하세요.`;
+            dangerBox.innerHTML = `🚨 <b>위험 구역 진입 경고:</b> 현재 <b>${nearDanger.title}</b> 인근입니다!`;
         } else {
             dangerBox.style.background = "rgba(239, 68, 68, 0.15)";
-            dangerBox.innerHTML = `⚠️ <b>주변 위험 구역 안내:</b> 빨간색으로 표시된 사고 다발 구간 접근 시 주의하세요.`;
+            dangerBox.innerHTML = `⚠️ <b>위험 구역 안내:</b> 빨간색 사고 다발 구간 접근 시 음성으로 경고합니다.`;
         }
     }
 
@@ -810,8 +833,8 @@
 
     function triggerDemoPoliceCall() {
         const locStr = currentLat ? `위도 ${currentLat.toFixed(5)}, 경도 ${currentLng.toFixed(5)}` : "위치 확인 중";
-        speakText("긴급 경찰 호출 신호가 관제센터로 전송되었습니다.");
-        alert(`🚨 [시연용 테스트 알림 - 실제 112에 접수되지 않습니다]\n\n현재 위치(${locStr})와 인근 실제 CCTV 영상 연계 신호가 가상 관제 센터로 전송되었습니다.`);
+        speakText("긴급 경찰 호출 신호가 가상 관제센터로 전송되었습니다.");
+        alert(`🚨 [시연용 테스트 알림 - 실제 112에 접수되지 않습니다]\n\n현재 위치(${locStr})와 안전 경로 정보가 가상 관제 센터로 전송되었습니다.`);
     }
 </script>
 
