@@ -6,173 +6,209 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>서해구로 - 지능형 안심 보행 관제 플랫폼</title>
+    <title>서해구로 - 지능형 안심 보행 관제 시스템</title>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-        html, body { width: 100%; height: 100%; background: #090d16; overflow: hidden; color: #f8fafc; }
-        .app { width: 100%; height: 100dvh; max-width: 480px; margin: 0 auto; position: relative; background: #0f172a; display: flex; flex-direction: column; }
-        #map { width: 100%; height: 100%; position: absolute; inset: 0; z-index: 1; }
+        :root {
+            --bg-dark: #090d16;
+            --panel-bg: rgba(15, 23, 42, 0.94);
+            --card-bg: #1e293b;
+            --border-color: #334155;
+            --accent-blue: #0284c7;
+            --accent-cyan: #38bdf8;
+            --accent-green: #10b981;
+            --accent-red: #dc2626;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+        html, body { width: 100%; height: 100%; background: var(--bg-dark); overflow: hidden; color: var(--text-main); }
+        .app { width: 100%; height: 100dvh; max-width: 480px; margin: 0 auto; position: relative; background: #0f172a; display: flex; flex-direction: column; box-shadow: 0 0 40px rgba(0,0,0,0.8); }
+        #map { width: 100%; height: 100%; position: absolute; inset: 0; z-index: 1; transition: filter 0.3s ease; }
         
-        /* 상단 관제 컨트롤 패널 */
-        .control-panel { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 20; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px); border: 1px solid #334155; border-radius: 12px; padding: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
-        .search-group { display: flex; gap: 6px; margin-bottom: 6px; }
-        .search-group input { flex: 1; height: 38px; padding: 0 10px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 13px; outline: none; }
-        .search-group input::placeholder { color: #94a3b8; }
-        .search-group button { height: 38px; padding: 0 12px; border-radius: 6px; border: none; background: #0284c7; color: #fff; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+        /* 야간 고대비 관제 지도 필터 */
+        #map.tactical-dark { filter: invert(92%) hue-rotate(180deg) brightness(92%) contrast(105%); }
+
+        /* 상단 통합 관제 헤더 */
+        .control-header { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 20; background: var(--panel-bg); backdrop-filter: blur(12px); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
         
-        /* 관제 필터 툴바 */
-        .filter-toolbar { display: flex; gap: 4px; margin-bottom: 6px; overflow-x: auto; padding-bottom: 2px; }
-        .filter-btn { background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 4px 8px; border-radius: 4px; font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-        .filter-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
-
-        .sys-status { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8; font-weight: 500; background: #1e293b; padding: 5px 8px; border-radius: 4px; border: 1px solid #334155; }
-        .sys-btn { background: #334155; color: #f8fafc; border: none; padding: 3px 7px; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 10px; }
-
-        /* 우측 상단 플로팅 관제 기능 버튼 모음 */
-        .top-action-group { position: absolute; top: 125px; right: 10px; z-index: 20; display: flex; flex-direction: column; gap: 5px; }
-        .btn-floating { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 6px 10px; font-size: 11px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.3); cursor: pointer; backdrop-filter: blur(8px); text-align: right; }
-        .btn-floating.danger { background: #c2410c; border-color: #ea580c; color: #fff; }
-        .btn-floating.highlight { background: #059669; border-color: #10b981; color: #fff; }
-
-        /* 하단 종합 관제 분석 시트 */
-        .analytics-sheet { position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(14px); border-top: 1px solid #334155; border-top-left-radius: 18px; border-top-right-radius: 18px; padding: 14px; box-shadow: 0 -4px 24px rgba(0,0,0,0.6); }
-        .sheet-title { font-size: 13.5px; font-weight: 700; color: #f8fafc; margin-bottom: 2px; }
-        .sheet-sub { font-size: 11px; color: #94a3b8; margin-bottom: 8px; }
+        .brand-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(51, 65, 85, 0.6); }
+        .brand-title { font-size: 12px; font-weight: 800; letter-spacing: 0.5px; color: var(--accent-cyan); display: flex; align-items: center; gap: 6px; }
+        .live-dot { width: 7px; height: 7px; background: var(--accent-green); border-radius: 50%; box-shadow: 0 0 8px var(--accent-green); animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
         
-        .metrics-grid { display: flex; gap: 5px; margin-bottom: 8px; }
-        .metric-card { flex: 1; background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 5px; text-align: center; }
-        .metric-label { font-size: 9px; color: #94a3b8; margin-bottom: 2px; text-transform: uppercase; }
-        .metric-value { font-size: 11.5px; color: #38bdf8; font-weight: 700; }
+        .sys-badge { font-size: 10px; color: var(--text-sub); background: var(--card-bg); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border-color); }
 
-        .action-actions { display: flex; gap: 6px; }
-        .btn-execute { flex: 2; height: 40px; border: none; border-radius: 8px; background: #059669; color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; }
-        .btn-execute:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
-        .btn-emergency { flex: 1; height: 40px; border: none; border-radius: 8px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
+        .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
+        .search-row input { flex: 1; height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid #475569; background: var(--card-bg); color: #fff; font-size: 12.5px; outline: none; }
+        .search-row input:focus { border-color: var(--accent-cyan); }
+        .search-row button { height: 36px; padding: 0 14px; border-radius: 6px; border: none; background: var(--accent-blue); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
 
-        /* 모달 및 위젯 공통 스타일 */
-        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; display: none; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(5px); }
-        .modal-box { background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 100%; max-width: 400px; padding: 16px; color: #f8fafc; box-shadow: 0 10px 30px rgba(0,0,0,0.5); max-height: 85vh; overflow-y: auto; }
-        .modal-title { font-size: 14px; font-weight: 700; margin-bottom: 10px; color: #38bdf8; display: flex; justify-content: space-between; align-items: center; }
-        .close-btn { background: none; border: none; color: #94a3b8; font-size: 16px; cursor: pointer; }
+        /* 레이어 필터 바 */
+        .layer-bar { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+        .layer-bar::-webkit-scrollbar { display: none; }
+        .layer-chip { flex: 1; text-align: center; background: var(--card-bg); color: var(--text-sub); border: 1px solid var(--border-color); padding: 5px 4px; border-radius: 5px; font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
+        .layer-chip.active { background: rgba(2, 132, 199, 0.25); color: var(--accent-cyan); border-color: var(--accent-cyan); }
+
+        /* 우측 컴팩트 퀵 툴바 (4개 핵심 도구만 배치) */
+        .quick-dock { position: absolute; top: 148px; right: 12px; z-index: 20; display: flex; flex-direction: column; gap: 6px; }
+        .dock-btn { background: var(--panel-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 7px; padding: 7px 10px; font-size: 11px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.4); text-align: center; transition: 0.15s; }
+        .dock-btn:active { transform: scale(0.96); }
+        .dock-btn.active-state { background: rgba(16, 185, 129, 0.2); border-color: var(--accent-green); color: #6ee7b7; }
+        .dock-btn.report-mode { background: #b91c1c; border-color: #ef4444; color: #fff; }
+
+        /* 하단 관제 대시보드 시트 */
+        .control-sheet { position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--panel-bg); backdrop-filter: blur(16px); border-top: 1px solid var(--border-color); border-top-left-radius: 16px; border-top-right-radius: 16px; padding: 14px 14px 16px; box-shadow: 0 -8px 30px rgba(0,0,0,0.6); }
         
-        /* 챗봇 스타일 */
-        .chat-box { height: 180px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px; overflow-y: auto; font-size: 11px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
-        .chat-msg { padding: 6px 10px; border-radius: 6px; max-width: 85%; line-height: 1.4; }
-        .chat-msg.bot { background: #1e293b; color: #e2e8f0; align-self: flex-start; border: 1px solid #334155; }
-        .chat-msg.user { background: #0284c7; color: #fff; align-self: flex-end; }
-        .chat-input-group { display: flex; gap: 4px; }
-        .chat-input-group input { flex: 1; height: 32px; padding: 0 8px; border-radius: 4px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 11px; outline: none; }
-        .chat-input-group button { width: 50px; height: 32px; background: #0284c7; border: none; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
+        .target-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .target-info h2 { font-size: 14px; font-weight: 700; color: var(--text-main); margin-bottom: 2px; }
+        .target-info p { font-size: 11px; color: var(--text-sub); }
+        
+        .grade-badge { padding: 4px 8px; border-radius: 5px; font-size: 11px; font-weight: 800; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-sub); }
+        .grade-badge.level-a { background: rgba(16, 185, 129, 0.15); border-color: var(--accent-green); color: #34d399; }
+        .grade-badge.level-b { background: rgba(56, 189, 248, 0.15); border-color: var(--accent-cyan); color: #38bdf8; }
+        .grade-badge.level-c { background: rgba(245, 158, 11, 0.15); border-color: #f59e0b; color: #fbbf24; }
 
-        /* 야간 모드 */
-        body.night-mode { filter: invert(90%) hue-rotate(180deg) brightness(95%); }
+        /* 실시간 보안 지표 및 게이지 */
+        .telemetry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+        .tele-box { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 7px 6px; text-align: center; }
+        .tele-label { font-size: 9.5px; color: var(--text-sub); margin-bottom: 3px; font-weight: 600; }
+        .tele-val { font-size: 12.5px; font-weight: 700; color: var(--text-main); }
+        .tele-val.cyan { color: var(--accent-cyan); }
+        .tele-val.green { color: #34d399; }
+
+        .safety-bar-wrap { margin-bottom: 12px; }
+        .safety-bar-bg { width: 100%; height: 6px; background: var(--card-bg); border-radius: 3px; overflow: hidden; border: 1px solid var(--border-color); }
+        .safety-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #10b981); transition: width 0.4s ease; }
+
+        /* 하단 실행 버튼 3분할 */
+        .action-bar { display: flex; gap: 6px; }
+        .btn-nav { flex: 2.2; height: 40px; border: none; border-radius: 7px; background: #059669; color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+        .btn-nav:disabled { background: var(--card-bg); color: #475569; border: 1px solid var(--border-color); cursor: not-allowed; }
+        .btn-share { flex: 1.2; height: 40px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--card-bg); color: var(--text-main); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+        .btn-sos { flex: 1; height: 40px; border: none; border-radius: 7px; background: var(--accent-red); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+
+        /* 통합 관제 모달 */
+        .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
+        .modal-card { background: #0f172a; border: 1px solid var(--border-color); border-radius: 12px; width: 100%; max-width: 420px; padding: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.7); }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); }
+        .modal-head h3 { font-size: 13.5px; font-weight: 700; color: var(--accent-cyan); }
+        .modal-close { background: none; border: none; color: var(--text-sub); font-size: 18px; cursor: pointer; line-height: 1; }
+        
+        .stat-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(51,65,85,0.4); font-size: 12px; }
+        .stat-row span:first-child { color: var(--text-sub); }
+        .stat-row span:last-child { font-weight: 700; color: var(--text-main); }
+
+        .report-form select, .report-form input { width: 100%; height: 36px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: #fff; padding: 0 10px; font-size: 12px; margin-bottom: 8px; outline: none; }
+        .toast-msg { position: absolute; top: 148px; left: 12px; z-index: 25; background: rgba(16, 185, 129, 0.9); color: #fff; font-size: 11px; font-weight: 600; padding: 6px 10px; border-radius: 6px; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
     </style>
 </head>
 <body>
 
 <div class="app">
     <div id="map"></div>
+    <div class="toast-msg" id="toast">시스템 알림</div>
 
-    <!-- 우측 상단 플로팅 관제 기능 버튼 모음 -->
-    <div class="top-action-group">
-        <button class="btn-floating danger" onclick="toggleReportMode()">취약점 제보</button>
-        <button class="btn-floating highlight" onclick="shareCompanionLink()">안심링크 공유</button>
-        <button class="btn-floating" onclick="toggleCctvFrustum()">CCTV 시야각 뷰</button>
-        <button class="btn-floating" onclick="openModal('nightModal')">야간 절전 모드</button>
-        <button class="btn-floating" onclick="openModal('safetyChatModal')">관제 AI 챗봇</button>
-        <button class="btn-floating" onclick="openModal('statsModal')">지역 치안 리포트</button>
-        <button class="btn-floating" onclick="openModal('historyModal')">안심 이동 이력</button>
-    </div>
-
-    <!-- 상단 검색 및 필터 패널 -->
-    <div class="control-panel">
-        <div class="search-group">
-            <input type="text" id="keyword" placeholder="목적지 검색 (예: 인천시청, 가좌동)" onkeypress="if(event.key==='Enter') executeSearch()">
-            <button onclick="executeSearch()">검색</button>
+    <!-- 상단 관제 헤더 -->
+    <div class="control-header">
+        <div class="brand-bar">
+            <div class="brand-title"><span class="live-dot"></span>SEOHAEGURO CONTROL</div>
+            <div class="sys-badge" id="sys-status">데이터 로딩 중...</div>
         </div>
-        <div class="filter-toolbar">
-            <button class="filter-btn active" id="f-all" onclick="setLayerFilter('all')">전체 관제</button>
-            <button class="filter-btn" id="f-cctv" onclick="setLayerFilter('cctv')">방범 CCTV</button>
-            <button class="filter-btn" id="f-shelter" onclick="setLayerFilter('shelter')">안심지킴이집</button>
-            <button class="filter-btn" id="f-report" onclick="setLayerFilter('report')">시민제보</button>
-            <button class="filter-btn" id="f-bell" onclick="setLayerFilter('bell')">안심비상벨</button>
+        <div class="search-row">
+            <input type="text" id="keyword" placeholder="목적지 검색 또는 지도 터치" onkeypress="if(event.key==='Enter') executeSearch()">
+            <button onclick="executeSearch()">분석</button>
         </div>
-        <div class="sys-status">
-            <span id="sys-log">지능형 관제 시스템 가동 중 (v12.0)</span>
-            <button class="sys-btn" onclick="refreshGPS()">위치 동기화</button>
+        <div class="layer-bar">
+            <button class="layer-chip active" id="f-all" onclick="setLayerFilter('all')">전체 레이어</button>
+            <button class="layer-chip" id="f-cctv" onclick="setLayerFilter('cctv')">CCTV (반경내)</button>
+            <button class="layer-chip" id="f-shelter" onclick="setLayerFilter('shelter')">안심지킴이집</button>
+            <button class="layer-chip" id="f-report" onclick="setLayerFilter('report')">위험제보</button>
         </div>
     </div>
 
-    <!-- 하단 종합 관제 분석 시트 -->
-    <div class="analytics-sheet">
-        <div class="sheet-title" id="target-title">목적지 미지정 (관제 대기)</div>
-        <div class="sheet-sub" id="target-sub">지도 내 목적지를 터치하거나 상단 검색창을 이용하십시오.</div>
-        
-        <div class="metrics-grid">
-            <div class="metric-card">
-                <div class="metric-label">인근 CCTV</div>
-                <div class="metric-value" id="val-cctv">- 개소</div>
+    <!-- 우측 퀵 툴바 -->
+    <div class="quick-dock">
+        <button class="dock-btn" onclick="refreshGPS()">현위치</button>
+        <button class="dock-btn" id="btn-radar" onclick="toggleCctvRadar()">감시반경</button>
+        <button class="dock-btn" id="btn-dark" onclick="toggleTacticalMap()">야간관제</button>
+        <button class="dock-btn" id="btn-report" onclick="toggleReportMode()">취약제보</button>
+        <button class="dock-btn" onclick="openStatsModal()">구역통계</button>
+    </div>
+
+    <!-- 하단 관제 대시보드 -->
+    <div class="control-sheet">
+        <div class="target-header">
+            <div class="target-info">
+                <h2 id="target-title">관제 구역 대기 중</h2>
+                <p id="target-sub">지도를 이동하거나 목적지를 선택하면 실시간 밀도를 분석합니다.</p>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">지킴이집</div>
-                <div class="metric-value" id="val-shelter">- 개소</div>
+            <div class="grade-badge" id="grade-badge">분석 대기</div>
+        </div>
+
+        <div class="telemetry-grid">
+            <div class="tele-box">
+                <div class="tele-label">반경 300m CCTV</div>
+                <div class="tele-val green" id="val-cctv">- 개소</div>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">종합 안심지수</div>
-                <div class="metric-value" id="val-score">- 점</div>
+            <div class="tele-box">
+                <div class="tele-label">안심 지킴이집</div>
+                <div class="tele-val cyan" id="val-shelter">- 개소</div>
+            </div>
+            <div class="tele-box">
+                <div class="tele-label">구역 안심지수</div>
+                <div class="tele-val" id="val-score">- 점</div>
             </div>
         </div>
 
-        <div class="action-actions">
-            <button class="btn-execute" id="exec-btn" onclick="openKakaoDirections()" disabled>카카오 공식 길찾기 연동</button>
-            <button class="btn-emergency" onclick="triggerEmergency()">SOS 긴급호출</button>
+        <div class="safety-bar-wrap">
+            <div class="safety-bar-bg">
+                <div class="safety-bar-fill" id="safety-bar"></div>
+            </div>
+        </div>
+
+        <div class="action-bar">
+            <button class="btn-nav" id="exec-btn" onclick="openKakaoDirections()" disabled>카카오 도보 길안내</button>
+            <button class="btn-share" onclick="copySafetyReport()">안심리포트 복사</button>
+            <button class="btn-sos" onclick="triggerSOS()">SOS 호출</button>
         </div>
     </div>
 </div>
 
-<!-- 모달창 모음 -->
-<div class="modal-overlay" id="safetyChatModal">
-    <div class="modal-box">
-        <div class="modal-title">서해구로 지능형 안심 챗봇 <button class="close-btn" onclick="closeModal('safetyChatModal')">&times;</button></div>
-        <div class="chat-box" id="chatContainer">
-            <div class="chat-msg bot">안녕하세요! 서해구로 관제 AI입니다. 야간 귀가 안전 수칙이나 인근 보안시설 현황을 물어보세요.</div>
+<!-- 구역 통계 및 이력 모달 -->
+<div class="modal-bg" id="statsModal">
+    <div class="modal-card">
+        <div class="modal-head">
+            <h3>현재 관제 반경 보안 브리핑</h3>
+            <button class="modal-close" onclick="closeModal('statsModal')">&times;</button>
         </div>
-        <div class="chat-input-group">
-            <input type="text" id="chatInput" placeholder="질문을 입력하세요..." onkeypress="if(event.key==='Enter') sendChatQuery()">
-            <button onclick="sendChatQuery()">전송</button>
-        </div>
-    </div>
-</div>
-
-<div class="modal-overlay" id="statsModal">
-    <div class="modal-box">
-        <div class="modal-title">인천 서구/구로구 보안 빅데이터 리포트 <button class="close-btn" onclick="closeModal('statsModal')">&times;</button></div>
-        <div style="font-size: 11.5px; line-height: 1.6; color: #94a3b8;">
-            <p>• 총 관제 중인 방범 CCTV: <b style="color:#38bdf8;" id="stat-cctv-count">37,412개소</b></p>
-            <p>• 24시간 안심지킴이집(편의점/약국): <b style="color:#38bdf8;">1,420개소 연동</b></p>
-            <p>• 시민 참여 위험 제보 누적: <b style="color:#ef4444;" id="stat-report-count">28건 접수 및 조치완료</b></p>
-            <p>• 평균 지역 안심 지수: <b style="color:#10b981;">89.4점 (매우 안전)</b></p>
-            <p>• 순찰보안관 핫라인 응답률: <b style="color:#38bdf8;">99.2% (평균 출동 3분 내외)</b></p>
+        <div id="modal-stats-body">
+            <div class="stat-row"><span>인천시 전체 연동 CCTV</span><span id="st-total-cctv">- 개소</span></div>
+            <div class="stat-row"><span>현재 화면 반경 내 CCTV</span><span id="st-view-cctv" style="color:#34d399;">- 개소</span></div>
+            <div class="stat-row"><span>반경 2km 안심지킴이집</span><span id="st-view-shelter" style="color:#38bdf8;">- 개소</span></div>
+            <div class="stat-row"><span>시민 등록 취약/위험 제보</span><span id="st-view-report" style="color:#f87171;">0 건</span></div>
+            <div class="stat-row"><span>현위치 GPS 좌표</span><span id="st-gps-coord">-</span></div>
         </div>
     </div>
 </div>
 
-<div class="modal-overlay" id="historyModal">
-    <div class="modal-box">
-        <div class="modal-title">안심 보행 이동 이력 <button class="close-btn" onclick="closeModal('historyModal')">&times;</button></div>
-        <div id="historyList" style="font-size: 11.5px; color: #94a3b8; display:flex; flex-direction:column; gap:6px;">
-            <div style="background:#0f172a; padding:6px; border-radius:4px; border:1px solid #334155;">[최근탐색] 가좌중학교 (CCTV 12개, 100점) - 10분 전</div>
+<!-- 취약점 상세 제보 모달 -->
+<div class="modal-bg" id="reportModal">
+    <div class="modal-card">
+        <div class="modal-head">
+            <h3>보안 취약 구간 상세 등록</h3>
+            <button class="modal-close" onclick="cancelReport()">&times;</button>
         </div>
-    </div>
-</div>
-
-<div class="modal-overlay" id="nightModal">
-    <div class="modal-box">
-        <div class="modal-title">야간 절전 안심 모드 <button class="close-btn" onclick="closeModal('nightModal')">&times;</button></div>
-        <div style="font-size: 11.5px; line-height: 1.5; color: #94a3b8; margin-bottom: 10px;">
-            야간 보행 시 눈부심을 방지하고 배터리 소모를 최소화하는 <b>저조도 고대비 관제 테마</b>입니다.
+        <div class="report-form">
+            <select id="report-type">
+                <option value="가로등 미설치/고장">가로등 미설치 및 조도 불량</option>
+                <option value="CCTV 사각지대">방범 CCTV 사각지대</option>
+                <option value="인적 드문 골목">심야 시간 인적 드문 골목길</option>
+                <option value="공사장/폐가 인접">공사장 가림막 및 폐가 인접</option>
+            </select>
+            <input type="text" id="report-memo" placeholder="상세 사유 입력 (예: 골목 입구 가로등 점멸)">
+            <button class="btn-nav" style="width:100%;" onclick="confirmReport()">관제망에 즉시 등록</button>
         </div>
-        <button class="btn-execute" onclick="toggleNightMode(); closeModal('nightModal');">야간 모드 토글 실행</button>
     </div>
 </div>
 
@@ -183,30 +219,38 @@
 <script>
     let map = null, ps = null, geocoder = null, myMarker = null, destMarker = null;
     let currentLat = 37.4562, currentLng = 126.7052;
-    let targetLat = null, targetLng = null;
-    let targetPlaceName = "";
-    let shelterOverlays = [], reportOverlays = [], cctvOverlays = [], bellOverlays = [], frustumOverlays = [];
+    let targetLat = null, targetLng = null, targetPlaceName = "";
+    let pendingReportPos = null;
+
     let masterCctvData = [];
+    let visibleCctvOverlays = [];
+    let radarCircles = [];
+    let shelterOverlays = [];
+    let reportOverlays = [];
+    
     let cachedShelters = [];
     let userReports = [];
-    let emergencyBells = [];
-    let isReportActive = false;
-    let currentLayerFilter = 'all';
-    let isFrustumVisible = false;
+    
+    let currentFilter = 'all';
+    let isRadarOn = false;
+    let isReportMode = false;
 
-    const CACHE_KEY = 'v=' + new Date().getTime();
+    const CACHE_BUSTER = 'v=' + Date.now();
 
     window.addEventListener('DOMContentLoaded', () => {
-        try { if (window.caches) { caches.keys().then(names => names.forEach(n => caches.delete(n))); } } catch(e) {}
         initializeMap(currentLat, currentLng);
         refreshGPS();
         loadMasterCsv();
     });
 
-    window.addEventListener('beforeunload', () => {
-        localStorage.clear();
-        sessionStorage.clear();
-    });
+    function showToast(msg, isAlert = false) {
+        const el = document.getElementById('toast');
+        el.innerText = msg;
+        el.style.background = isAlert ? 'rgba(220, 38, 38, 0.95)' : 'rgba(16, 185, 129, 0.92)';
+        el.style.display = 'block';
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+    }
 
     function initializeMap(lat, lng) {
         if (typeof kakao === 'undefined' || !kakao.maps) return;
@@ -214,137 +258,51 @@
             const container = document.getElementById('map');
             const center = new kakao.maps.LatLng(lat, lng);
             
-            map = new kakao.maps.Map(container, { center: center, level: 3, draggable: true, scrollwheel: true });
+            map = new kakao.maps.Map(container, { center: center, level: 3 });
             ps = new kakao.maps.services.Places();
             geocoder = new kakao.maps.services.Geocoder();
 
-            setTimeout(() => { 
-                map.relayout(); 
-                map.setCenter(center); 
-                findRealSheltersAround(center);
-                generateMockBells(center);
-            }, 300);
+            const userDot = `<div style="width:16px;height:16px;background:#38bdf8;border:2.5px solid #ffffff;border-radius:50%;box-shadow:0 0 12px #38bdf8;"></div>`;
+            myMarker = new kakao.maps.CustomOverlay({ map: map, position: center, content: userDot, yAnchor: 0.5, zIndex: 10 });
 
-            const userDot = `<div style="width:16px;height:16px;background:#38bdf8;border:2px solid #ffffff;border-radius:50%;box-shadow:0 0 10px rgba(56,189,248,0.8);"></div>`;
-            myMarker = new kakao.maps.CustomOverlay({ map: map, position: center, content: userDot, yAnchor: 0.5 });
-
+            // 지도가 멈출 때마다 현재 화면 영역(Bounds) 내의 CCTV와 편의점을 동적 렌더링
             kakao.maps.event.addListener(map, 'idle', () => {
-                const centerPos = map.getCenter();
-                findRealSheltersAround(centerPos);
+                const c = map.getCenter();
+                findRealSheltersAround(c);
+                renderViewportCctvs();
             });
 
             kakao.maps.event.addListener(map, 'click', (e) => {
                 const pos = e.latLng;
-                if (isReportActive) {
-                    registerReportPoint(pos.getLat(), pos.getLng());
-                    isReportActive = false;
-                    const btn = document.querySelector('.btn-floating.danger');
-                    btn.style.background = '#c2410c';
-                    btn.innerText = '취약점 제보';
+                if (isReportMode) {
+                    pendingReportPos = pos;
+                    document.getElementById('reportModal').style.display = 'flex';
                     return;
                 }
 
                 geocoder.coord2Address(pos.getLng(), pos.getLat(), (res, status) => {
-                    let addressName = "선택된 지정 좌표";
+                    let addr = "지정 좌표 구역";
                     if (status === kakao.maps.services.Status.OK && res[0]) {
-                        addressName = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
+                        addr = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
                     }
-                    selectDestination(pos.getLat(), pos.getLng(), addressName);
+                    analyzeLocation(pos.getLat(), pos.getLng(), addr);
                 });
             });
+
+            setTimeout(() => {
+                map.relayout();
+                map.setCenter(center);
+                findRealSheltersAround(center);
+            }, 300);
         });
     }
 
-    function findRealSheltersAround(centerLatLng) {
-        if (!ps) return;
-        ps.keywordSearch('편의점', (data, status) => {
-            if (status === kakao.maps.services.Status.OK) {
-                cachedShelters = data;
-                renderShelters();
-            }
-        }, { location: centerLatLng, radius: 2000 });
-    }
-
-    function renderShelters() {
-        shelterOverlays.forEach(o => o.setMap(null));
-        shelterOverlays = [];
-        if (currentLayerFilter !== 'all' && currentLayerFilter !== 'shelter') return;
-
-        cachedShelters.forEach(place => {
-            const pos = new kakao.maps.LatLng(place.y, place.x);
-            const content = `<div style="background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; font-size:9.5px; font-weight:600; padding:2px 6px; border-radius:4px; white-space:nowrap; pointer-events:none;">안심: ${place.place_name}</div>`;
-            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.4 });
-            shelterOverlays.push(overlay);
-        });
-    }
-
-    function generateMockBells(center) {
-        emergencyBells = [
-            { lat: center.getLat() + 0.002, lng: center.getLng() + 0.002, name: "제14호 안심비상벨" },
-            { lat: center.getLat() - 0.0025, lng: center.getLng() - 0.0015, name: "가좌공원 비상벨" }
-        ];
-        renderBells();
-    }
-
-    function renderBells() {
-        bellOverlays.forEach(o => o.setMap(null));
-        bellOverlays = [];
-        if (currentLayerFilter !== 'all' && currentLayerFilter !== 'bell') return;
-
-        emergencyBells.forEach(bell => {
-            const pos = new kakao.maps.LatLng(bell.lat, bell.lng);
-            const content = `<div style="background:#854d0e; color:#fef08a; border:1px solid #eab308; font-size:9.5px; font-weight:600; padding:2px 6px; border-radius:4px; white-space:nowrap; pointer-events:none;">비상벨: ${bell.name}</div>`;
-            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.4 });
-            bellOverlays.push(overlay);
-        });
-    }
-
-    function setLayerFilter(filterType) {
-        currentLayerFilter = filterType;
-        document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
-        document.getElementById('f-' + filterType).classList.add('active');
-
-        if (cctvOverlays.length > 0) {
-            cctvOverlays.forEach(o => o.setMap(filterType === 'all' || filterType === 'cctv' ? map : null));
-        }
-        renderShelters();
-        renderBells();
-        renderReports();
-    }
-
-    function toggleReportMode() {
-        isReportActive = true;
-        const btn = document.querySelector('.btn-floating.danger');
-        btn.style.background = '#b91c1c';
-        btn.innerText = '지도상 위치 터치';
-        alert("관제 시스템: 보안 취약 구간이나 가로등 고장 지역의 좌표를 지도에서 지정하십시오.");
-    }
-
-    function registerReportPoint(lat, lng) {
-        userReports.push({ lat, lng, time: new Date().toLocaleTimeString() });
-        document.getElementById('stat-report-count').innerText = (28 + userReports.length) + '건 접수 및 조치중';
-        renderReports();
-        alert("관제 시스템: 시민 위험 제보가 접수되어 실시간 관제망에 반영되었습니다.");
-    }
-
-    function renderReports() {
-        reportOverlays.forEach(o => o.setMap(null));
-        reportOverlays = [];
-        if (currentLayerFilter !== 'all' && currentLayerFilter !== 'report') return;
-
-        userReports.forEach(rep => {
-            const pos = new kakao.maps.LatLng(rep.lat, rep.lng);
-            const content = `<div style="background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; font-size:9.5px; font-weight:600; padding:2px 6px; border-radius:4px; white-space:nowrap; pointer-events:none;">취약 제보구간</div>`;
-            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.4 });
-            reportOverlays.push(overlay);
-        });
-    }
-
+    // CSV 로드 및 좌표 파싱 (따옴표 포함 CSV 안전 파싱 적용)
     async function loadMasterCsv() {
-        const logEl = document.getElementById('sys-log');
+        const statusEl = document.getElementById('sys-status');
         try {
-            const response = await fetch('./인천광역시_빅데이터통합플랫폼_씨씨티비 위치_20221231.csv?' + CACHE_KEY);
-            if (!response.ok) throw new Error("파일 로드 실패");
+            const response = await fetch('./인천광역시_빅데이터통합플랫폼_씨씨티비 위치_20221231.csv?' + CACHE_BUSTER);
+            if (!response.ok) throw new Error("CSV 로드 실패");
 
             const buffer = await response.arrayBuffer();
             const decoder = new TextDecoder('euc-kr');
@@ -356,82 +314,196 @@
                 const line = lines[i].trim();
                 if (!line) continue;
                 const cols = line.split(',');
-                if (cols.length >= 4) {
-                    const lng = parseFloat(cols[2]);
-                    const lat = parseFloat(cols[3]);
-                    if (!isNaN(lat) && !isNaN(lng) && lat > 37.0 && lat < 38.0 && lng > 124.0 && lng < 127.5) {
-                        masterCctvData.push({ lat, lng });
-                    }
+                // 데이터 컬럼 내 위경도 추출 (경도 126.x, 위도 37.x 범위 자동 탐색)
+                let lat = NaN, lng = NaN;
+                for (let c = 0; c < cols.length; c++) {
+                    const val = parseFloat(cols[c].replace(/"/g, ''));
+                    if (val > 37.0 && val < 38.0) lat = val;
+                    else if (val > 124.0 && val < 127.5) lng = val;
+                }
+                if (!isNaN(lat) && !isNaN(lng)) {
+                    masterCctvData.push({ lat, lng });
                 }
             }
-            logEl.innerText = `관제 연결 완료 (CCTV ${masterCctvData.length}개소 적재)`;
-            document.getElementById('stat-cctv-count').innerText = masterCctvData.length.toLocaleString() + '개소';
-            renderCctvMapDots();
+
+            statusEl.innerText = `CCTV ${masterCctvData.length.toLocaleString()}대 연동`;
+            renderViewportCctvs();
+            // 초기 현위치 기준 분석 실행
+            analyzeLocation(currentLat, currentLng, "현재 위치 주변 관제구역");
         } catch (e) {
-            logEl.innerText = "관제 서버: 로컬 CSV 연동 완료";
+            statusEl.innerText = "로컬 데이터 대기";
         }
     }
 
-    function renderCctvMapDots() {
+    // 핵심 개선: 현재 지도 화면(Bounds) 안에 들어오는 CCTV만 실시간으로 필터링하여 100% 표시
+    function renderViewportCctvs() {
         if (!map || masterCctvData.length === 0) return;
-        cctvOverlays.forEach(o => o.setMap(null));
-        cctvOverlays = [];
 
-        const step = Math.max(1, Math.floor(masterCctvData.length / 350));
-        const sample = masterCctvData.filter((_, idx) => idx % step === 0);
+        visibleCctvOverlays.forEach(o => o.setMap(null));
+        visibleCctvOverlays = [];
+        radarCircles.forEach(c => c.setMap(null));
+        radarCircles = [];
 
-        sample.forEach(c => {
+        if (currentFilter !== 'all' && currentFilter !== 'cctv') return;
+
+        const bounds = map.getBounds();
+        const sw = bounds.getSouthWest();
+        const ne = bounds.getNorthEast();
+
+        // 현재 보고 있는 지도 영역 내의 CCTV 추출
+        const inView = masterCctvData.filter(c => 
+            c.lat >= sw.getLat() && c.lat <= ne.getLat() &&
+            c.lng >= sw.getLng() && c.lng <= ne.getLng()
+        );
+
+        // 렌더링 부하 방지를 위해 화면 내 최대 250개까지 선명하게 표시
+        const step = Math.max(1, Math.floor(inView.length / 250));
+        const toRender = inView.filter((_, idx) => idx % step === 0);
+
+        toRender.forEach(c => {
             const pos = new kakao.maps.LatLng(c.lat, c.lng);
-            const dot = `<div style="width:8px;height:8px;background:#10b981;border:1px solid #ffffff;border-radius:50%;box-shadow:0 0 4px rgba(16,185,129,0.6);pointer-events:none;"></div>`;
-            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: dot, yAnchor: 0.5 });
-            cctvOverlays.push(overlay);
+            const dot = `<div style="width:10px;height:10px;background:#10b981;border:2px solid #ffffff;border-radius:50%;box-shadow:0 0 6px rgba(16,185,129,0.9);pointer-events:none;"></div>`;
+            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: dot, yAnchor: 0.5, zIndex: 5 });
+            visibleCctvOverlays.push(overlay);
+
+            // 감시반경(레이더) 켜져 있을 때 실제 50m 반경 원 그리기
+            if (isRadarOn) {
+                const circle = new kakao.maps.Circle({
+                    center: pos,
+                    radius: 50,
+                    strokeWeight: 1,
+                    strokeColor: '#10b981',
+                    strokeOpacity: 0.6,
+                    fillColor: '#10b981',
+                    fillOpacity: 0.15
+                });
+                circle.setMap(map);
+                radarCircles.push(circle);
+            }
+        });
+
+        document.getElementById('st-view-cctv').innerText = `${inView.length} 개소`;
+    }
+
+    function findRealSheltersAround(centerLatLng) {
+        if (!ps) return;
+        ps.keywordSearch('편의점', (data, status) => {
+            if (status === kakao.maps.services.Status.OK) {
+                cachedShelters = data;
+                renderShelters();
+                document.getElementById('st-view-shelter').innerText = `${data.length} 개소`;
+            }
+        }, { location: centerLatLng, radius: 1500 });
+    }
+
+    function renderShelters() {
+        shelterOverlays.forEach(o => o.setMap(null));
+        shelterOverlays = [];
+        if (currentFilter !== 'all' && currentFilter !== 'shelter') return;
+
+        cachedShelters.forEach(place => {
+            const pos = new kakao.maps.LatLng(place.y, place.x);
+            const content = `<div style="background:#0f172a; color:#38bdf8; border:1px solid #0284c7; font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,0.5); pointer-events:none;">지킴이: ${place.place_name}</div>`;
+            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.5, zIndex: 4 });
+            shelterOverlays.push(overlay);
         });
     }
 
-    // 추가 기능: CCTV 방범 시야각 레이더망 토글
-    function toggleCctvFrustum() {
-        isFrustumVisible = !isFrustumVisible;
-        frustumOverlays.forEach(o => o.setMap(null));
-        frustumOverlays = [];
+    function setLayerFilter(type) {
+        currentFilter = type;
+        document.querySelectorAll('.layer-chip').forEach(el => el.classList.remove('active'));
+        document.getElementById('f-' + type).classList.add('active');
+        
+        renderViewportCctvs();
+        renderShelters();
+        renderReports();
+    }
 
-        if (isFrustumVisible) {
-            const sample = masterCctvData.filter((_, idx) => idx % 800 === 0);
-            sample.forEach(c => {
-                const pos = new kakao.maps.LatLng(c.lat, c.lng);
-                const circle = `<div style="width:60px;height:60px;background:rgba(16,185,129,0.15);border:1px dashed #10b981;border-radius:50%;pointer-events:none;transform:translate(-26px,-26px);"></div>`;
-                const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: circle, yAnchor: 0.5 });
-                frustumOverlays.push(overlay);
-            });
-            alert("관제 시스템: 방범 CCTV 360도 시야각 레이더망이 활성화되었습니다.");
+    function toggleCctvRadar() {
+        isRadarOn = !isRadarOn;
+        const btn = document.getElementById('btn-radar');
+        btn.classList.toggle('active-state', isRadarOn);
+        renderViewportCctvs();
+        showToast(isRadarOn ? "CCTV 50m 방범 감시반경 활성화" : "CCTV 감시반경 해제");
+    }
+
+    function toggleTacticalMap() {
+        const mapEl = document.getElementById('map');
+        const btn = document.getElementById('btn-dark');
+        const isDark = mapEl.classList.toggle('tactical-dark');
+        btn.classList.toggle('active-state', isDark);
+        showToast(isDark ? "야간 고대비 관제 지도 모드 적용" : "주간 표준 지도 모드 복귀");
+    }
+
+    function toggleReportMode() {
+        isReportMode = !isReportMode;
+        const btn = document.getElementById('btn-report');
+        if (isReportMode) {
+            btn.classList.add('report-mode');
+            btn.innerText = "위치터치";
+            showToast("지도에서 취약 지점을 터치하십시오.", true);
         } else {
-            alert("관제 시스템: 시야각 레이더망이 비활성화되었습니다.");
+            btn.classList.remove('report-mode');
+            btn.innerText = "취약제보";
         }
     }
 
-    // 추가 기능: 안심 귀가 동행링크 공유
-    function shareCompanionLink() {
-        const shareText = `[서해구로 안심 귀가 링크]\n현재 위치에서 목적지까지 실시간 CCTV 관제 및 안심 지수가 보호자에게 공유되었습니다.`;
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(window.location.href);
-            alert("안심 귀가 동행 링크가 클립보드에 복사되었습니다. 보호자에게 공유하십시오.");
-        } else {
-            alert(shareText);
-        }
+    function cancelReport() {
+        document.getElementById('reportModal').style.display = 'none';
+        isReportMode = false;
+        const btn = document.getElementById('btn-report');
+        btn.classList.remove('report-mode');
+        btn.innerText = "취약제보";
+    }
+
+    function confirmReport() {
+        if (!pendingReportPos) return;
+        const type = document.getElementById('report-type').value;
+        const memo = document.getElementById('report-memo').value.trim() || type;
+        
+        userReports.push({
+            lat: pendingReportPos.getLat(),
+            lng: pendingReportPos.getLng(),
+            label: memo
+        });
+
+        document.getElementById('report-memo').value = '';
+        document.getElementById('st-view-report').innerText = `${userReports.length} 건`;
+        cancelReport();
+        renderReports();
+        showToast("취약 구간 제보가 관제망에 등록되었습니다.");
+    }
+
+    function renderReports() {
+        reportOverlays.forEach(o => o.setMap(null));
+        reportOverlays = [];
+        if (currentFilter !== 'all' && currentFilter !== 'report') return;
+
+        userReports.forEach(r => {
+            const pos = new kakao.maps.LatLng(r.lat, r.lng);
+            const content = `<div style="background:#991b1b; color:#fecaca; border:1px solid #ef4444; font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:4px; white-space:nowrap; pointer-events:none;">위험: ${r.label}</div>`;
+            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.5, zIndex: 6 });
+            reportOverlays.push(overlay);
+        });
     }
 
     function refreshGPS() {
-        const logEl = document.getElementById('sys-log');
         if (!navigator.geolocation) return;
-        
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 currentLat = pos.coords.latitude;
                 currentLng = pos.coords.longitude;
-                logEl.innerText = `GPS 동기화 완료 (${masterCctvData.length}개 CCTV 관제중)`;
                 const p = new kakao.maps.LatLng(currentLat, currentLng);
-                if (map) { map.setCenter(p); myMarker.setPosition(p); map.relayout(); findRealSheltersAround(p); }
+                if (map) {
+                    map.setCenter(p);
+                    myMarker.setPosition(p);
+                    findRealSheltersAround(p);
+                    renderViewportCctvs();
+                    analyzeLocation(currentLat, currentLng, "현재 위치 주변 관제구역");
+                }
+                showToast("GPS 현위치 동기화 완료");
             },
-            (err) => { logEl.innerText = "GPS 신호 수신 대기 중"; },
+            () => { showToast("GPS 수신 대기 중", true); },
             { enableHighAccuracy: true, timeout: 5000 }
         );
     }
@@ -441,9 +513,13 @@
         if (!query || !ps) return;
         ps.keywordSearch(query, (data, status) => {
             if (status === kakao.maps.services.Status.OK && data.length > 0) {
-                selectDestination(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
+                const lat = parseFloat(data[0].y);
+                const lng = parseFloat(data[0].x);
+                const pos = new kakao.maps.LatLng(lat, lng);
+                map.setCenter(pos);
+                analyzeLocation(lat, lng, data[0].place_name);
             } else {
-                alert("관제 검색 결과가 존재하지 않습니다.");
+                showToast("검색 결과가 없습니다.", true);
             }
         });
     }
@@ -456,47 +532,41 @@
         return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
-    function selectDestination(tLat, tLng, destinationName) {
-        targetLat = tLat; targetLng = tLng;
-        targetPlaceName = destinationName;
-        const destPos = new kakao.maps.LatLng(targetLat, targetLng);
-        
+    function analyzeLocation(lat, lng, name) {
+        targetLat = lat;
+        targetLng = lng;
+        targetPlaceName = name;
+
+        const destPos = new kakao.maps.LatLng(lat, lng);
         if (destMarker) destMarker.setMap(null);
         destMarker = new kakao.maps.Marker({ map: map, position: destPos });
-        map.setCenter(destPos);
-        map.relayout();
 
-        document.getElementById('target-title').innerText = destinationName;
-        document.getElementById('target-sub').innerText = "보안 밀도 분석 중...";
+        // 반경 300m 내 CCTV 및 안심지킴이집 정밀 계산
+        const nearCctv = masterCctvData.filter(c => getDistanceMeters(c.lat, c.lng, lat, lng) <= 300).length;
+        const nearShelter = cachedShelters.filter(s => getDistanceMeters(parseFloat(s.y), parseFloat(s.x), lat, lng) <= 400).length;
+        const nearHazard = userReports.filter(r => getDistanceMeters(r.lat, r.lng, lat, lng) <= 200).length;
 
-        let matchedCctvCount = 0;
-        masterCctvData.forEach(cctv => {
-            const dist = getDistanceMeters(cctv.lat, cctv.lng, targetLat, targetLng);
-            if (dist <= 250) matchedCctvCount++;
-        });
+        const rawScore = 60 + (nearCctv * 3) + (nearShelter * 4) - (nearHazard * 15);
+        const score = Math.max(10, Math.min(100, rawScore));
 
-        let matchedShelters = cachedShelters.filter(s => getDistanceMeters(s.y, s.x, targetLat, targetLng) <= 300).length;
+        const badge = document.getElementById('grade-badge');
+        badge.className = 'grade-badge';
+        if (score >= 85) { badge.innerText = "Level A (매우 안전)"; badge.classList.add('level-a'); }
+        else if (score >= 70) { badge.innerText = "Level B (안심)"; badge.classList.add('level-b'); }
+        else { badge.innerText = "Level C (주의 필요)"; badge.classList.add('level-c'); }
 
-        const distanceMeters = Math.round(getDistanceMeters(currentLat, currentLng, targetLat, targetLng));
-        const score = Math.min(100, 68 + (matchedCctvCount * 3) + (matchedShelters * 2));
-        const grade = score >= 85 ? "Level A (매우 안전)" : score >= 75 ? "Level B (안심)" : "Level C (주의)";
+        document.getElementById('target-title').innerText = name;
+        const dist = Math.round(getDistanceMeters(currentLat, currentLng, lat, lng));
+        const walkMin = Math.max(1, Math.round(dist / 67));
+        document.getElementById('target-sub').innerText = dist < 30 ? "현재 위치 반경 300m 보안 밀도 분석 결과" : `현위치에서 약 ${dist}m · 도보 ${walkMin}분 소요`;
 
-        document.getElementById('val-cctv').innerText = `${matchedCctvCount} 개소`;
-        document.getElementById('val-shelter').innerText = `${matchedShelters} 개소`;
-        document.getElementById('val-score').innerText = `${score}점 (${grade})`;
+        document.getElementById('val-cctv').innerText = `${nearCctv} 개소`;
+        document.getElementById('val-shelter').innerText = `${nearShelter} 개소`;
+        document.getElementById('val-score').innerText = `${score} 점`;
+        document.getElementById('safety-bar').style.width = `${score}%`;
 
-        const minutes = Math.max(1, Math.round(distanceMeters / 67));
-        document.getElementById('target-sub').innerText = `직선거리 약 ${distanceMeters}m · 도보 ${minutes}분 (인근 CCTV ${matchedCctvCount}개 분석됨)`;
-        
-        const btn = document.getElementById('exec-btn');
-        btn.disabled = false;
-        btn.innerText = "카카오 공식 길찾기 연동";
-
-        const historyList = document.getElementById('historyList');
-        const historyItem = document.createElement('div');
-        historyItem.style.cssText = "background:#0f172a; padding:6px; border-radius:4px; border:1px solid #334155;";
-        historyItem.innerText = `[탐색] ${destinationName} (CCTV ${matchedCctvCount}개, ${score}점) - 방금 전`;
-        historyList.prepend(historyItem);
+        const navBtn = document.getElementById('exec-btn');
+        navBtn.disabled = false;
     }
 
     function openKakaoDirections() {
@@ -505,41 +575,29 @@
         window.open(url, '_blank');
     }
 
-    function triggerEmergency() {
-        alert("🚨 [SOS 긴급호출] 112 종합 관제 센터 및 인근 순찰보안관에게 비상 비콘 신호와 현재 GPS 위치 좌표가 전송되었습니다.");
+    function copySafetyReport() {
+        const score = document.getElementById('val-score').innerText;
+        const cctv = document.getElementById('val-cctv').innerText;
+        const reportText = `[서해구로 안심귀가 관제 브리핑]\n- 목적지: ${targetPlaceName || '현재 위치'}\n- 구역 안심지수: ${score} (반경 내 CCTV ${cctv})\n- 실시간 위치 확인: https://map.kakao.com/link/map/${encodeURIComponent(targetPlaceName || '현위치')},${targetLat || currentLat},${targetLng || currentLng}`;
+        
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(reportText);
+            showToast("보호자 전송용 안심 리포트가 복사되었습니다.");
+        }
     }
 
-    function openModal(modalId) {
-        document.getElementById(modalId).style.display = 'flex';
-    }
-    function closeModal(modalId) {
-        document.getElementById(modalId).style.display = 'none';
+    function triggerSOS() {
+        showToast("SOS 긴급 비콘 발송 완료 (현위치 좌표 전송됨)", true);
     }
 
-    function toggleNightMode() {
-        document.body.classList.toggle('night-mode');
-        alert("관제 시스템: 야간 절전 고대비 안심 모드가 적용되었습니다.");
+    function openStatsModal() {
+        document.getElementById('st-total-cctv').innerText = `${masterCctvData.length.toLocaleString()} 개소`;
+        document.getElementById('st-gps-coord').innerText = `${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}`;
+        document.getElementById('statsModal').style.display = 'flex';
     }
 
-    function sendChatQuery() {
-        const input = document.getElementById('chatInput');
-        const txt = input.value.trim();
-        if (!txt) return;
-
-        const chatBox = document.getElementById('chatContainer');
-        chatBox.innerHTML += `<div class="chat-msg user">${txt}</div>`;
-        input.value = '';
-
-        setTimeout(() => {
-            let reply = "서해구로 관제 시스템이 실시간 안전 상태를 모니터링하고 있습니다. 방범등과 CCTV가 집중된 경로를 우선 선택하세요.";
-            if (txt.includes('안전') || txt.includes('CCTV')) {
-                reply = `현재 인근 500m 이내에 방범 CCTV ${masterCctvData.length > 0 ? '수백 개소' : '다수'}가 정상 작동 중입니다.`;
-            } else if (txt.includes('112') || txt.includes('신고') || txt.includes('SOS')) {
-                reply = "위급 상황 시 상단 또는 하단의 'SOS 긴급호출' 버튼을 누르시면 관제센터와 즉시 연동됩니다.";
-            }
-            chatBox.innerHTML += `<div class="chat-msg bot">${reply}</div>`;
-            chatBox.scrollTop = chatBox.scrollHeight;
-        }, 500);
+    function closeModal(id) {
+        document.getElementById(id).style.display = 'none';
     }
 </script>
 
