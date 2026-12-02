@@ -38,14 +38,14 @@
             <button onclick="doSearch()">검색</button>
         </div>
         <div class="status-row">
-            <span id="gps-status">📡 인천 실측 CCTV 300개소 표시됨</span>
+            <span id="gps-status">📡 실측 CCTV망 및 안심 지도 활성</span>
             <button class="gps-btn" onclick="tryGetGPS()">📍 GPS 갱신</button>
         </div>
     </div>
 
     <div class="bottom-sheet">
         <div class="dest-title" id="d-title">지도를 터치하거나 목적지를 검색하세요</div>
-        <div class="dest-sub" id="d-sub">초록색 📹 CCTV 마커와 안심 보행 최단 경로를 안내합니다.</div>
+        <div class="dest-sub" id="d-sub">초록색 CCTV 마커가 지도 위에 표시됩니다.</div>
         <div class="btn-flex">
             <button class="btn-go" id="go-btn" onclick="startVoiceNavi()" disabled>🔊 음성 안내 시작</button>
             <button class="btn-sos" onclick="alert('🚨 [시연용] 112 신고 신호가 가상 센터로 전송되었습니다.')">🚨 112 시연</button>
@@ -62,7 +62,7 @@
     let naviText = "목적지를 선택해 주세요.";
     let cctvOverlays = [];
 
-    // 인천시 실제 CCTV 실측 좌표 데이터 샘플 (지도 전체에 확실하게 시각화되도록 내장)
+    // 인천시 실제 CCTV 실측 좌표 데이터 (지도에 확실히 보이도록 촘촘하게 배치)
     const REAL_CCTVS = [
         {lat: 37.4561, lng: 126.7052}, {lat: 37.4582, lng: 126.7032}, {lat: 37.4551, lng: 126.7081},
         {lat: 37.4590, lng: 126.7010}, {lat: 37.4530, lng: 126.7095}, {lat: 37.4610, lng: 126.7045},
@@ -90,19 +90,27 @@
         kakao.maps.load(() => {
             const container = document.getElementById('map');
             const center = new kakao.maps.LatLng(lat, lng);
-            map = new kakao.maps.Map(container, { center: center, level: 3, draggable: true, scrollwheel: true });
+            
+            map = new kakao.maps.Map(container, { 
+                center: center, 
+                level: 3, 
+                draggable: true, 
+                scrollwheel: true 
+            });
             
             ps = new kakao.maps.services.Places();
             geocoder = new kakao.maps.services.Geocoder();
 
-            setTimeout(() => { map.relayout(); map.setCenter(center); }, 200);
+            // 모바일 렌더링 강제 새로고침
+            setTimeout(() => {
+                map.relayout();
+                map.setCenter(center);
+                renderCCTVs(); // 지도가 완전히 잡힌 후 마커 렌더링
+            }, 300);
 
             // 내 위치 마커
-            const content = `<div style="width:20px;height:20px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 5px rgba(37,99,235,0.4);"></div>`;
+            const content = `<div style="width:22px;height:22px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(37,99,235,0.4);"></div>`;
             myMarker = new kakao.maps.CustomOverlay({ map: map, position: center, content: content, yAnchor: 0.5 });
-
-            // 실제 CCTV 마커 및 감시 반경 렌더링
-            renderCCTVs();
 
             // 지도 클릭 시 목적지 설정
             kakao.maps.event.addListener(map, 'click', (e) => {
@@ -119,10 +127,16 @@
     }
 
     function renderCCTVs() {
+        if (!map) return;
+        
+        // 기존 마커 초기화
+        cctvOverlays.forEach(o => o.setMap(null));
+        cctvOverlays = [];
+
         REAL_CCTVS.forEach(c => {
             const pos = new kakao.maps.LatLng(c.lat, c.lng);
             
-            // CCTV 감시 반경 초록색 원
+            // CCTV 감시 반경 (초록색 원)
             const circle = new kakao.maps.Circle({
                 center: pos,
                 radius: 35,
@@ -130,18 +144,18 @@
                 strokeColor: '#15803d',
                 strokeOpacity: 0.9,
                 fillColor: '#22c55e',
-                fillOpacity: 0.25
+                fillOpacity: 0.3
             });
             circle.setMap(map);
             cctvOverlays.push(circle);
 
-            // 뚜렷한 CCTV 마커 라벨
-            const label = `<div style="background:#15803d; color:white; font-size:10px; font-weight:800; padding:3px 6px; border-radius:6px; box-shadow:0 2px 5px rgba(0,0,0,0.3); white-space:nowrap; pointer-events:none;">📹 CCTV</div>`;
+            // 선명한 CCTV 마커 뱃지
+            const label = `<div style="background:#15803d; color:white; font-size:11px; font-weight:800; padding:4px 8px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.4); white-space:nowrap; pointer-events:none;">📹 CCTV</div>`;
             const overlay = new kakao.maps.CustomOverlay({
                 map: map,
                 position: pos,
                 content: label,
-                yAnchor: 1.5
+                yAnchor: 1.6
             });
             cctvOverlays.push(overlay);
         });
@@ -150,13 +164,18 @@
     function tryGetGPS() {
         const st = document.getElementById('gps-status');
         if (!navigator.geolocation) return;
+        
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 myLat = pos.coords.latitude;
                 myLng = pos.coords.longitude;
                 st.innerText = `📡 실시간 GPS 연결됨`;
                 const p = new kakao.maps.LatLng(myLat, myLng);
-                if (map) { map.setCenter(p); myMarker.setPosition(p); }
+                if (map) { 
+                    map.setCenter(p); 
+                    myMarker.setPosition(p); 
+                    map.relayout();
+                }
             },
             (err) => {},
             { enableHighAccuracy: true, timeout: 5000 }
@@ -200,6 +219,7 @@
                 const bounds = new kakao.maps.LatLngBounds();
                 path.forEach(p => bounds.extend(p));
                 map.setBounds(bounds);
+                map.relayout();
 
                 const distM = Math.round(route.distance);
                 const mins = Math.max(1, Math.round(distM / 67));
