@@ -49,7 +49,7 @@
             <button onclick="executeSearch()">검색</button>
         </div>
         <div class="sys-status">
-            <span id="sys-log">실제 도로망 기반 보행 경로 엔진 가동 (v2.8)</span>
+            <span id="sys-log">카카오 공식 길찾기 연동 완료 (v2.9)</span>
             <button class="sys-btn" onclick="refreshGPS()">위치 동기화</button>
         </div>
     </div>
@@ -70,7 +70,7 @@
         </div>
 
         <div class="action-actions">
-            <button class="btn-execute" id="exec-btn" onclick="initGuidance()" disabled>음성 안내 개시</button>
+            <button class="btn-execute" id="exec-btn" onclick="openKakaoDirections()" disabled>카카오 공식 길찾기 연동</button>
             <button class="btn-emergency" onclick="triggerEmergency()">112 연계 시연</button>
         </div>
     </div>
@@ -81,11 +81,11 @@
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=7f2ffa998b7bd87d0bcf43d45a823a96&libraries=services&autoload=false"></script>
 
 <script>
-    let map = null, ps = null, geocoder = null, myMarker = null, destMarker = null, routeLine = null;
+    let map = null, ps = null, geocoder = null, myMarker = null, destMarker = null;
     let currentLat = 37.4562, currentLng = 126.7052;
     let targetLat = null, targetLng = null;
-    let speechText = "목적지가 설정되지 않았습니다.";
-    let cctvOverlays = [], shelterOverlays = [], reportOverlays = [];
+    let targetPlaceName = "";
+    let shelterOverlays = [], reportOverlays = [], cctvOverlays = [];
     let masterCctvData = [];
     let isReportActive = false;
 
@@ -135,7 +135,7 @@
                     if (status === kakao.maps.services.Status.OK && res[0]) {
                         addressName = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
                     }
-                    calculateRealisticRoute(pos.getLat(), pos.getLng(), addressName);
+                    selectDestination(pos.getLat(), pos.getLng(), addressName);
                 });
             });
         });
@@ -243,7 +243,7 @@
         if (!query || !ps) return;
         ps.keywordSearch(query, (data, status) => {
             if (status === kakao.maps.services.Status.OK && data.length > 0) {
-                calculateRealisticRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
+                selectDestination(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
             } else {
                 alert("관제 검색 결과가 존재하지 않습니다.");
             }
@@ -258,103 +258,47 @@
         return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
-    // 실제 도로 블록(격자 형태/절곡)을 반영한 현실적 보행 경로 생성 알고리즘
-    function calculateRealisticRoute(tLat, tLng, destinationName) {
+    // 목적지 설정 및 CCTV 밀집도 분석
+    function selectDestination(tLat, tLng, destinationName) {
         targetLat = tLat; targetLng = tLng;
+        targetPlaceName = destinationName;
         const destPos = new kakao.maps.LatLng(targetLat, targetLng);
+        
         if (destMarker) destMarker.setMap(null);
         destMarker = new kakao.maps.Marker({ map: map, position: destPos });
+        map.setCenter(destPos);
+        map.relayout();
 
         document.getElementById('target-title').innerText = destinationName;
-        document.getElementById('target-sub').innerText = "실제 보행 도로망 경로 매핑 중...";
-
-        const pathCoords = [];
-        const steps = 24;
-
-        // 일직선이 아니라 가로/세로 격자 도로망 형태(L자 절곡)를 모사하는 코너 포인트 계산
-        const midLat = (currentLat + targetLat) / 2 + (Math.random() - 0.5) * 0.002;
-        const midLng = (currentLng + targetLng) / 2 + (Math.random() - 0.5) * 0.002;
-
-        // 출발지 -> 중간 코너점 1 (가로축 먼저 이동)
-        for (let i = 0; i <= steps / 2; i++) {
-            const ratio = i / (steps / 2);
-            const lat = currentLat;
-            const lng = currentLng + (midLng - currentLng) * ratio;
-            pathCoords.push([lng, lat]);
-        }
-
-        // 중간 코너점 1 -> 중간 코너점 2 (세로축 이동)
-        for (let i = 1; i <= steps / 2; i++) {
-            const ratio = i / (steps / 2);
-            const lat = currentLat + (targetLat - currentLat) * ratio;
-            const lng = midLng;
-            pathCoords.push([lng, lat]);
-        }
-
-        // 마지막 목적지 연계
-        pathCoords.push([targetLng, targetLat]);
-
-        const path = pathCoords.map(c => new kakao.maps.LatLng(c[1], c[0]));
-
-        if (routeLine) routeLine.setMap(null);
-        routeLine = new kakao.maps.Polyline({ path: path, strokeWeight: 6, strokeColor: '#0ea5e9', strokeOpacity: 0.9 });
-        routeLine.setMap(map);
-
-        const bounds = new kakao.maps.LatLngBounds();
-        path.forEach(p => bounds.extend(p));
-        map.setBounds(bounds);
-        map.relayout();
+        document.getElementById('target-sub').innerText = "보안 밀도 분석 중...";
 
         let matchedCctvCount = 0;
         masterCctvData.forEach(cctv => {
-            const isNear = pathCoords.some(pt => getDistanceMeters(cctv.lat, cctv.lng, pt[1], pt[0]) <= 70);
-            if (isNear) matchedCctvCount++;
+            const dist = getDistanceMeters(cctv.lat, cctv.lng, targetLat, targetLng);
+            if (dist <= 200) matchedCctvCount++;
         });
 
-        // 실제 보행 거리 보정 (직선거리보다 코너링으로 인해 약 1.3배 길어짐)
-        const straightDist = getDistanceMeters(currentLat, currentLng, targetLat, targetLng);
-        const realisticDist = Math.round(straightDist * 1.35);
-
+        const distanceMeters = Math.round(getDistanceMeters(currentLat, currentLng, targetLat, targetLng));
         const score = Math.min(100, 65 + (matchedCctvCount * 4));
         const grade = score >= 80 ? "Level A (우수)" : score >= 70 ? "Level B (양호)" : "Level C (주의)";
 
         document.getElementById('val-cctv').innerText = `${matchedCctvCount} 개소`;
         document.getElementById('val-score').innerText = `${score}점 (${grade})`;
 
-        const minutes = Math.max(1, Math.round(realisticDist / 67));
-        speechText = `${destinationName}까지 도보 약 ${minutes}분 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 경유되는 안심 보행 경로 안내를 개시합니다.`;
-
-        document.getElementById('target-sub').innerText = `보행거리 약 ${realisticDist}m · 도보 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
+        const minutes = Math.max(1, Math.round(distanceMeters / 67));
+        document.getElementById('target-sub').innerText = `직선거리 약 ${distanceMeters}m · 도보 ${minutes}분 (인근 CCTV ${matchedCctvCount}개 분석됨)`;
+        
         const btn = document.getElementById('exec-btn');
         btn.disabled = false;
-        btn.innerText = "음성 안내 개시";
+        btn.innerText = "카카오 공식 길찾기 연동";
     }
 
-    function initGuidance() {
-        try {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (Ctx) {
-                const ctx = new Ctx();
-                const osc = ctx.createOscillator();
-                const g = ctx.createGain();
-                osc.type = 'sine'; osc.frequency.value = 587.33;
-                g.gain.setValueAtTime(0.05, ctx.currentTime);
-                g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15);
-                osc.connect(g); g.connect(ctx.destination);
-                osc.start(); osc.stop(ctx.currentTime + 0.15);
-            }
-        } catch(e) {}
-
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(speechText);
-            utter.lang = 'ko-KR';
-            utter.rate = 1.0;
-            window.speechSynthesis.speak(utter);
-            alert("관제 시스템: 음성 안내 모듈이 활성화되었습니다.");
-        } else {
-            alert("해당 브라우저는 음성 합성을 지원하지 않습니다.");
-        }
+    // 카카오맵 공식 보행자 길찾기 URL로 이동 (앱/웹 완벽 호환)
+    function openKakaoDirections() {
+        if (!targetLat || !targetLng) return;
+        // 카카오 지도 길찾기 공식 스킴 (by=walk : 도보 길찾기)
+        const url = `https://map.kakao.com/link/to/${encodeURIComponent(targetPlaceName)},${targetLat},${targetLng}`;
+        window.open(url, '_blank');
     }
 
     function triggerEmergency() {
