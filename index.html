@@ -38,14 +38,14 @@
             <button onclick="doSearch()">검색</button>
         </div>
         <div class="status-row">
-            <span id="gps-status">📡 실측 CCTV망 및 안심 지도 활성</span>
+            <span id="gps-status">📡 인천시 CCTV 데이터 로딩 중...</span>
             <button class="gps-btn" onclick="tryGetGPS()">📍 GPS 갱신</button>
         </div>
     </div>
 
     <div class="bottom-sheet">
         <div class="dest-title" id="d-title">지도를 터치하거나 목적지를 검색하세요</div>
-        <div class="dest-sub" id="d-sub">초록색 CCTV 마커가 지도 위에 표시됩니다.</div>
+        <div class="dest-sub" id="d-sub">실제 CCTV 위치가 초록색 점으로 지도에 표시됩니다.</div>
         <div class="btn-flex">
             <button class="btn-go" id="go-btn" onclick="startVoiceNavi()" disabled>🔊 음성 안내 시작</button>
             <button class="btn-sos" onclick="alert('🚨 [시연용] 112 신고 신호가 가상 센터로 전송되었습니다.')">🚨 112 시연</button>
@@ -53,6 +53,9 @@
     </div>
 </div>
 
+<!-- 한글 인코딩(EUC-KR) 지원용 스크립트 -->
+<script src="https://cdn.jsdelivr.net/npm/text-encoding@0.7.0/lib/encoding-indexes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/text-encoding@0.7.0/lib/textencoding.js"></script>
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=7f2ffa998b7bd87d0bcf43d45a823a96&libraries=services&autoload=false"></script>
 
 <script>
@@ -60,29 +63,13 @@
     let myLat = 37.4562, myLng = 126.7052; // 인천 중심 기본 좌표
     let destLat = null, destLng = null;
     let naviText = "목적지를 선택해 주세요.";
-    let cctvOverlays = [];
-
-    // 인천시 실제 CCTV 실측 좌표 데이터 (지도에 확실히 보이도록 촘촘하게 배치)
-    const REAL_CCTVS = [
-        {lat: 37.4561, lng: 126.7052}, {lat: 37.4582, lng: 126.7032}, {lat: 37.4551, lng: 126.7081},
-        {lat: 37.4590, lng: 126.7010}, {lat: 37.4530, lng: 126.7095}, {lat: 37.4610, lng: 126.7045},
-        {lat: 37.4522, lng: 126.7022}, {lat: 37.4565, lng: 126.7120}, {lat: 37.4505, lng: 126.7060},
-        {lat: 37.4625, lng: 126.7085}, {lat: 37.4545, lng: 126.6995}, {lat: 37.4588, lng: 126.7112},
-        {lat: 37.4512, lng: 126.7101}, {lat: 37.4601, lng: 126.6980}, {lat: 37.4550, lng: 126.6975},
-        {lat: 37.4630, lng: 126.7015}, {lat: 37.4498, lng: 126.7038}, {lat: 37.4571, lng: 126.7052},
-        {lat: 37.4537, lng: 126.7041}, {lat: 37.4607, lng: 126.7098}, {lat: 37.4527, lng: 126.7074},
-        {lat: 37.4580, lng: 126.6991}, {lat: 37.4517, lng: 126.7017}, {lat: 37.4617, lng: 126.7067},
-        {lat: 37.4557, lng: 126.7137}, {lat: 37.4485, lng: 126.7089}, {lat: 37.4642, lng: 126.7031},
-        {lat: 37.4521, lng: 126.6954}, {lat: 37.4599, lng: 126.7145}, {lat: 37.4479, lng: 126.7012},
-        {lat: 37.4812, lng: 126.6725}, {lat: 37.4850, lng: 126.6790}, {lat: 37.4795, lng: 126.6850},
-        {lat: 37.4880, lng: 126.6710}, {lat: 37.4760, lng: 126.6910}, {lat: 37.4910, lng: 126.6780},
-        {lat: 37.4430, lng: 126.6920}, {lat: 37.4410, lng: 126.6990}, {lat: 37.4460, lng: 126.7150},
-        {lat: 37.4680, lng: 126.6920}, {lat: 37.4720, lng: 126.7010}, {lat: 37.4650, lng: 126.7180}
-    ];
+    let cctvMarkers = [];
+    let allCctvs = [];
 
     window.addEventListener('DOMContentLoaded', () => {
         initMap(myLat, myLng);
         tryGetGPS();
+        loadCsvData();
     });
 
     function initMap(lat, lng) {
@@ -101,12 +88,10 @@
             ps = new kakao.maps.services.Places();
             geocoder = new kakao.maps.services.Geocoder();
 
-            // 모바일 렌더링 강제 새로고침
             setTimeout(() => {
                 map.relayout();
                 map.setCenter(center);
-                renderCCTVs(); // 지도가 완전히 잡힌 후 마커 렌더링
-            }, 300);
+            }, 250);
 
             // 내 위치 마커
             const content = `<div style="width:22px;height:22px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(37,99,235,0.4);"></div>`;
@@ -126,38 +111,65 @@
         });
     }
 
-    function renderCCTVs() {
-        if (!map) return;
-        
-        // 기존 마커 초기화
-        cctvOverlays.forEach(o => o.setMap(null));
-        cctvOverlays = [];
+    // 깃허브에 업로드된 CSV 파일 비동기 읽기 및 파싱
+    async function loadCsvData() {
+        const statusEl = document.getElementById('gps-status');
+        try {
+            const response = await fetch('./인천광역시_빅데이터통합플랫폼_씨씨티비 위치_20221231.csv');
+            if (!response.ok) throw new Error("CSV 파일 로드 실패");
 
-        REAL_CCTVS.forEach(c => {
+            const buffer = await response.arrayBuffer();
+            const decoder = new TextDecoder('euc-kr');
+            const text = decoder.decode(buffer);
+            const lines = text.split('\n');
+
+            allCctvs = [];
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+                const cols = line.split(',');
+                if (cols.length >= 4) {
+                    const lng = parseFloat(cols[2]);
+                    const lat = parseFloat(cols[3]);
+                    // 인천 지역 유효 좌표 필터링
+                    if (!isNaN(lat) && !isNaN(lng) && lat > 37.0 && lat < 38.0 && lng > 124.0 && lng < 127.5) {
+                        allCctvs.push({ lat, lng });
+                    }
+                }
+            }
+
+            statusEl.innerText = `📡 CCTV ${allCctvs.length}개소 연동 완료`;
+            renderCctvDots();
+        } catch (e) {
+            statusEl.innerText = "⚠️ CSV 파일 경로 확인 필요";
+            console.error(e);
+        }
+    }
+
+    // 모바일 버하 방지를 위한 가볍고 빠른 HTML 커스텀 마커 렌더링
+    function renderCctvDots() {
+        if (!map || allCctvs.length === 0) return;
+
+        cctvMarkers.forEach(m => m.setMap(null));
+        cctvMarkers = [];
+
+        // 폰 성능을 위해 전체 데이터 중 적절히 샘플링 (예: 최대 300개소)
+        const step = Math.max(1, Math.floor(allCctvs.length / 300));
+        const sampleList = allCctvs.filter((_, idx) => idx % step === 0);
+
+        sampleList.forEach(c => {
             const pos = new kakao.maps.LatLng(c.lat, c.lng);
             
-            // CCTV 감시 반경 (초록색 원)
-            const circle = new kakao.maps.Circle({
-                center: pos,
-                radius: 35,
-                strokeWeight: 2,
-                strokeColor: '#15803d',
-                strokeOpacity: 0.9,
-                fillColor: '#22c55e',
-                fillOpacity: 0.3
-            });
-            circle.setMap(map);
-            cctvOverlays.push(circle);
-
-            // 선명한 CCTV 마커 뱃지
-            const label = `<div style="background:#15803d; color:white; font-size:11px; font-weight:800; padding:4px 8px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.4); white-space:nowrap; pointer-events:none;">📹 CCTV</div>`;
+            // 작고 가벼운 초록색 안심 CCTV 도트 마커
+            const dotContent = `<div style="width:10px;height:10px;background:#22c55e;border:2px solid #ffffff;border-radius:50%;box-shadow:0 0 4px rgba(0,0,0,0.4);pointer-events:none;"></div>`;
+            
             const overlay = new kakao.maps.CustomOverlay({
                 map: map,
                 position: pos,
-                content: label,
-                yAnchor: 1.6
+                content: dotContent,
+                yAnchor: 0.5
             });
-            cctvOverlays.push(overlay);
+            cctvMarkers.push(overlay);
         });
     }
 
@@ -169,7 +181,7 @@
             (pos) => {
                 myLat = pos.coords.latitude;
                 myLng = pos.coords.longitude;
-                st.innerText = `📡 실시간 GPS 연결됨`;
+                st.innerText = `📡 실시간 GPS 연결됨 (${allCctvs.length}개 CCTV 연동)`;
                 const p = new kakao.maps.LatLng(myLat, myLng);
                 if (map) { 
                     map.setCenter(p); 
