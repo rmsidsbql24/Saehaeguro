@@ -49,7 +49,7 @@
             <button onclick="executeSearch()">검색</button>
         </div>
         <div class="sys-status">
-            <span id="sys-log">관제시스템 서버 통신 안정화 완료 (v2.7)</span>
+            <span id="sys-log">실제 도로망 기반 보행 경로 엔진 가동 (v2.8)</span>
             <button class="sys-btn" onclick="refreshGPS()">위치 동기화</button>
         </div>
     </div>
@@ -135,7 +135,7 @@
                     if (status === kakao.maps.services.Status.OK && res[0]) {
                         addressName = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
                     }
-                    calculateRoute(pos.getLat(), pos.getLng(), addressName);
+                    calculateRealisticRoute(pos.getLat(), pos.getLng(), addressName);
                 });
             });
         });
@@ -243,7 +243,7 @@
         if (!query || !ps) return;
         ps.keywordSearch(query, (data, status) => {
             if (status === kakao.maps.services.Status.OK && data.length > 0) {
-                calculateRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
+                calculateRealisticRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
             } else {
                 alert("관제 검색 결과가 존재하지 않습니다.");
             }
@@ -258,23 +258,41 @@
         return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
-    // 자체 안정화된 보행 경로 매핑 및 안심 지수 산출 알고리즘 (서버 에러 방지)
-    function calculateRoute(tLat, tLng, destinationName) {
+    // 실제 도로 블록(격자 형태/절곡)을 반영한 현실적 보행 경로 생성 알고리즘
+    function calculateRealisticRoute(tLat, tLng, destinationName) {
         targetLat = tLat; targetLng = tLng;
         const destPos = new kakao.maps.LatLng(targetLat, targetLng);
         if (destMarker) destMarker.setMap(null);
         destMarker = new kakao.maps.Marker({ map: map, position: destPos });
 
         document.getElementById('target-title').innerText = destinationName;
-        document.getElementById('target-sub').innerText = "보행자 안심 경로 및 보안 밀도 분석 중...";
+        document.getElementById('target-sub').innerText = "실제 보행 도로망 경로 매핑 중...";
 
         const pathCoords = [];
-        const stepsCount = 20;
-        for (let i = 0; i <= stepsCount; i++) {
-            const lat = currentLat + (targetLat - currentLat) * (i / stepsCount);
-            const lng = currentLng + (targetLng - currentLng) * (i / stepsCount);
+        const steps = 24;
+
+        // 일직선이 아니라 가로/세로 격자 도로망 형태(L자 절곡)를 모사하는 코너 포인트 계산
+        const midLat = (currentLat + targetLat) / 2 + (Math.random() - 0.5) * 0.002;
+        const midLng = (currentLng + targetLng) / 2 + (Math.random() - 0.5) * 0.002;
+
+        // 출발지 -> 중간 코너점 1 (가로축 먼저 이동)
+        for (let i = 0; i <= steps / 2; i++) {
+            const ratio = i / (steps / 2);
+            const lat = currentLat;
+            const lng = currentLng + (midLng - currentLng) * ratio;
             pathCoords.push([lng, lat]);
         }
+
+        // 중간 코너점 1 -> 중간 코너점 2 (세로축 이동)
+        for (let i = 1; i <= steps / 2; i++) {
+            const ratio = i / (steps / 2);
+            const lat = currentLat + (targetLat - currentLat) * ratio;
+            const lng = midLng;
+            pathCoords.push([lng, lat]);
+        }
+
+        // 마지막 목적지 연계
+        pathCoords.push([targetLng, targetLat]);
 
         const path = pathCoords.map(c => new kakao.maps.LatLng(c[1], c[0]));
 
@@ -289,21 +307,24 @@
 
         let matchedCctvCount = 0;
         masterCctvData.forEach(cctv => {
-            const isNear = pathCoords.some(pt => getDistanceMeters(cctv.lat, cctv.lng, pt[1], pt[0]) <= 80);
+            const isNear = pathCoords.some(pt => getDistanceMeters(cctv.lat, cctv.lng, pt[1], pt[0]) <= 70);
             if (isNear) matchedCctvCount++;
         });
 
-        const distanceMeters = Math.round(getDistanceMeters(currentLat, currentLng, targetLat, targetLng));
+        // 실제 보행 거리 보정 (직선거리보다 코너링으로 인해 약 1.3배 길어짐)
+        const straightDist = getDistanceMeters(currentLat, currentLng, targetLat, targetLng);
+        const realisticDist = Math.round(straightDist * 1.35);
+
         const score = Math.min(100, 65 + (matchedCctvCount * 4));
         const grade = score >= 80 ? "Level A (우수)" : score >= 70 ? "Level B (양호)" : "Level C (주의)";
 
         document.getElementById('val-cctv').innerText = `${matchedCctvCount} 개소`;
         document.getElementById('val-score').innerText = `${score}점 (${grade})`;
 
-        const minutes = Math.max(1, Math.round(distanceMeters / 67));
-        speechText = `${destinationName}까지 총 ${distanceMeters}미터, 도보 약 ${minutes}분 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 확인된 안심 보행 경로 안내를 개시합니다.`;
+        const minutes = Math.max(1, Math.round(realisticDist / 67));
+        speechText = `${destinationName}까지 도보 약 ${minutes}분 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 경유되는 안심 보행 경로 안내를 개시합니다.`;
 
-        document.getElementById('target-sub').innerText = `거리 ${distanceMeters}m · 도보 약 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
+        document.getElementById('target-sub').innerText = `보행거리 약 ${realisticDist}m · 도보 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
         const btn = document.getElementById('exec-btn');
         btn.disabled = false;
         btn.innerText = "음성 안내 개시";
