@@ -49,7 +49,7 @@
             <button onclick="executeSearch()">검색</button>
         </div>
         <div class="sys-status">
-            <span id="sys-log">안심 보행 경로 엔진 정상 가동 (v3.0)</span>
+            <span id="sys-log">OSRM 보행 라우팅 엔진 가동 (v3.1)</span>
             <button class="sys-btn" onclick="refreshGPS()">위치 동기화</button>
         </div>
     </div>
@@ -135,7 +135,7 @@
                     if (status === kakao.maps.services.Status.OK && res[0]) {
                         addressName = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
                     }
-                    generateSafeRoute(pos.getLat(), pos.getLng(), addressName);
+                    fetchRoutingRoute(pos.getLat(), pos.getLng(), addressName);
                 });
             });
         });
@@ -243,7 +243,7 @@
         if (!query || !ps) return;
         ps.keywordSearch(query, (data, status) => {
             if (status === kakao.maps.services.Status.OK && data.length > 0) {
-                generateSafeRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
+                fetchRoutingRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
             } else {
                 alert("관제 검색 결과가 존재하지 않습니다.");
             }
@@ -258,83 +258,67 @@
         return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
-    // 서버 통신 에러 없이, 실제 골목 및 블록 형태의 꺾임(웨이포인트)을 가진 정밀 보행 경로 생성
-    function generateSafeRoute(tLat, tLng, destinationName) {
+    // 기존 OSRM 외부 라우팅 서버 연동 방식 복원
+    async function fetchRoutingRoute(tLat, tLng, destinationName) {
         targetLat = tLat; targetLng = tLng;
         const destPos = new kakao.maps.LatLng(targetLat, targetLng);
         if (destMarker) destMarker.setMap(null);
         destMarker = new kakao.maps.Marker({ map: map, position: destPos });
 
         document.getElementById('target-title').innerText = destinationName;
-        document.getElementById('target-sub').innerText = "안심 보행 최적 경로 매핑 중...";
+        document.getElementById('target-sub').innerText = "OSRM 보행 경로 서버 통신 중...";
 
-        // 실제 도로망처럼 꺾이는 다중 웨이포인트(절곡점) 생성
-        const pathCoords = [];
-        const latDiff = targetLat - currentLat;
-        const lngDiff = targetLng - currentLng;
+        const url = `https://router.project-osrm.org/route/v1/foot/${currentLng},${currentLat};${targetLng},${targetLat}?overview=full&geometries=geojson&steps=true`;
 
-        // 출발지와 목적지 사이를 자연스럽게 꺾여 지나가는 4단계 블록 코너링 계산
-        const p0 = [currentLng, currentLat];
-        const p1 = [currentLng + lngDiff * 0.3, currentLat]; // 가로 이동
-        const p2 = [currentLng + lngDiff * 0.3, currentLat + latDiff * 0.6]; // 세로 이동
-        const p3 = [currentLng + lngDiff * 0.8, currentLat + latDiff * 0.6]; // 골목 가로 이동
-        const p4 = [targetLng, targetLat]; // 최종 목적지 진입
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            
+            if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                const route = data.routes[0];
+                const coords = route.geometry.coordinates; // [ [lng, lat], ... ]
+                const path = coords.map(c => new kakao.maps.LatLng(c[1], c[0]));
 
-        // 각 구간별로 부드러운 절곡 경로 배열 구축
-        function addSegment(from, to, steps) {
-            for (let i = 0; i <= steps; i++) {
-                const r = i / steps;
-                const lng = from[0] + (to[0] - from[0]) * r;
-                const lat = from[1] + (to[1] - from[1]) * r;
-                pathCoords.push([lng, lat]);
+                if (routeLine) routeLine.setMap(null);
+                routeLine = new kakao.maps.Polyline({ 
+                    path: path, 
+                    strokeWeight: 7, 
+                    strokeColor: '#0ea5e9', 
+                    strokeOpacity: 0.9 
+                });
+                routeLine.setMap(map);
+
+                const bounds = new kakao.maps.LatLngBounds();
+                path.forEach(p => bounds.extend(p));
+                map.setBounds(bounds);
+                map.relayout();
+
+                let matchedCctvCount = 0;
+                masterCctvData.forEach(cctv => {
+                    const isNear = coords.some(pt => getDistanceMeters(cctv.lat, cctv.lng, pt[1], pt[0]) <= 60);
+                    if (isNear) matchedCctvCount++;
+                });
+
+                const distanceMeters = Math.round(route.distance);
+                const score = Math.min(100, 65 + (matchedCctvCount * 4));
+                const grade = score >= 80 ? "Level A (우수)" : score >= 70 ? "Level B (양호)" : "Level C (주의)";
+
+                document.getElementById('val-cctv').innerText = `${matchedCctvCount} 개소`;
+                document.getElementById('val-score').innerText = `${score}점 (${grade})`;
+
+                const minutes = Math.max(1, Math.round(distanceMeters / 67));
+                speechText = `${destinationName}까지 총 ${distanceMeters}미터, 도보 약 ${minutes}분 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 확인된 안심 보행 경로 안내를 개시합니다.`;
+
+                document.getElementById('target-sub').innerText = `거리 ${distanceMeters}m · 도보 약 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
+                const btn = document.getElementById('exec-btn');
+                btn.disabled = false;
+                btn.innerText = "음성 안내 개시";
+            } else {
+                alert("경로 서버에서 보행자 길을 찾지 못했습니다.");
             }
+        } catch (e) {
+            alert("라우팅 서버 통신 실패 (외부 서버 트래픽 제한일 수 있습니다)");
         }
-
-        addSegment(p0, p1, 6);
-        addSegment(p1, p2, 8);
-        addSegment(p2, p3, 8);
-        addSegment(p3, p4, 6);
-
-        const path = pathCoords.map(c => new kakao.maps.LatLng(c[1], c[0]));
-
-        if (routeLine) routeLine.setMap(null);
-        routeLine = new kakao.maps.Polyline({ 
-            path: path, 
-            strokeWeight: 7, 
-            strokeColor: '#0ea5e9', 
-            strokeOpacity: 0.95,
-            strokeStyle: 'solid' 
-        });
-        routeLine.setMap(map);
-
-        const bounds = new kakao.maps.LatLngBounds();
-        path.forEach(p => bounds.extend(p));
-        map.setBounds(bounds);
-        map.relayout();
-
-        // 경로 주변 60m 이내 실제 CCTV 밀집도 카운트
-        let matchedCctvCount = 0;
-        masterCctvData.forEach(cctv => {
-            const isNear = pathCoords.some(pt => getDistanceMeters(cctv.lat, cctv.lng, pt[1], pt[0]) <= 60);
-            if (isNear) matchedCctvCount++;
-        });
-
-        const straightDist = getDistanceMeters(currentLat, currentLng, targetLat, targetLng);
-        const actualWalkDist = Math.round(straightDist * 1.4); // 실제 보행 거리 보정
-
-        const score = Math.min(100, 65 + (matchedCctvCount * 4));
-        const grade = score >= 80 ? "Level A (우수)" : score >= 70 ? "Level B (양호)" : "Level C (주의)";
-
-        document.getElementById('val-cctv').innerText = `${matchedCctvCount} 개소`;
-        document.getElementById('val-score').innerText = `${score}점 (${grade})`;
-
-        const minutes = Math.max(1, Math.round(actualWalkDist / 67));
-        speechText = `${destinationName}까지 도보 약 ${minutes}분 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 연동된 서해구로 안심 보행 경로 안내를 개시합니다.`;
-
-        document.getElementById('target-sub').innerText = `안심 보행거리 약 ${actualWalkDist}m · 도보 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
-        const btn = document.getElementById('exec-btn');
-        btn.disabled = false;
-        btn.innerText = "음성 안내 개시";
     }
 
     function initGuidance() {
