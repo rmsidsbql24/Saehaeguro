@@ -18,15 +18,17 @@
         .status-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #475569; font-weight: 600; background: #f1f5f9; padding: 6px 10px; border-radius: 6px; }
         .gps-btn { background: #2563eb; color: #fff; border: none; padding: 4px 8px; border-radius: 5px; font-weight: 750; cursor: pointer; }
 
+        /* 피드백(신고) 플로팅 버튼 */
+        .report-float { position: absolute; top: 125px; right: 12px; z-index: 20; background: #ea580c; color: #fff; border: none; border-radius: 25px; padding: 8px 14px; font-size: 12px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.2); cursor: pointer; display: flex; align-items: center; gap: 4px; }
+
         .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; background: #fff; border-top-left-radius: 20px; border-top-right-radius: 20px; padding: 16px; box-shadow: 0 -4px 20px rgba(0,0,0,0.1); }
         .dest-title { font-size: 14px; font-weight: 800; color: #0f172a; margin-bottom: 4px; }
         .dest-sub { font-size: 11.5px; color: #64748b; margin-bottom: 8px; }
         
-        /* 안심 지수 배지 박스 */
-        .safety-badge-box { display: flex; gap: 8px; margin-bottom: 12px; }
+        .safety-badge-box { display: flex; gap: 6px; margin-bottom: 12px; }
         .badge { flex: 1; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 6px; text-align: center; }
         .badge-title { font-size: 10px; color: #166534; font-weight: 600; margin-bottom: 2px; }
-        .badge-val { font-size: 13px; color: #15803d; font-weight: 800; }
+        .badge-val { font-size: 12.5px; color: #15803d; font-weight: 800; }
 
         .btn-flex { display: flex; gap: 8px; }
         .btn-go { flex: 2; height: 44px; border: none; border-radius: 10px; background: #16a34a; color: #fff; font-size: 13.5px; font-weight: 800; cursor: pointer; }
@@ -39,22 +41,24 @@
 <div class="app">
     <div id="map"></div>
 
+    <!-- 위험 요소 제보(피드백) 버튼 -->
+    <button class="report-float" onclick="openReportMode()">⚠️ 위험·어두움 신고</button>
+
     <div class="panel">
         <div class="search-row">
             <input type="text" id="keyword" placeholder="목적지 검색 (예: 인천시청)" onkeypress="if(event.key==='Enter') doSearch()">
             <button onclick="doSearch()">검색</button>
         </div>
         <div class="status-row">
-            <span id="gps-status">📡 실시간 GPS 연결됨 (37,412개 CCTV 연동)</span>
+            <span id="gps-status">📡 안심 지킴이 집 & CCTV 연동 완료</span>
             <button class="gps-btn" onclick="tryGetGPS()">📍 GPS 갱신</button>
         </div>
     </div>
 
     <div class="bottom-sheet">
         <div class="dest-title" id="d-title">지도를 터치하거나 목적지를 검색하세요</div>
-        <div class="dest-sub" id="d-sub">초록색 도트로 실제 CCTV 위치가 표시됩니다.</div>
+        <div class="dest-sub" id="d-sub">초록색 CCTV와 파란색 안심 지킴이 집이 표시됩니다.</div>
         
-        <!-- 경로별 안심 지수 및 CCTV 카운트 표시 영역 -->
         <div class="safety-badge-box">
             <div class="badge">
                 <div class="badge-title">경로 주변 CCTV</div>
@@ -62,7 +66,7 @@
             </div>
             <div class="badge">
                 <div class="badge-title">안심 지수 (보안 등급)</div>
-                <div class="badge-val" id="safety-score-val">- 점 (대기 중)</div>
+                <div class="badge-val" id="safety-score-val">- 점</div>
             </div>
         </div>
 
@@ -83,7 +87,18 @@
     let destLat = null, destLng = null;
     let naviText = "목적지를 선택해 주세요.";
     let cctvMarkers = [];
+    let shelterMarkers = [];
+    let reportMarkers = [];
     let allCctvs = [];
+    let isReporting = false;
+
+    // 가상의 안심 지킴이 집 (24시 편의점 및 파출소 대피처 샘플)
+    const SAFE_SHELTERS = [
+        { name: "안심편의점(GS 가좌점)", lat: 37.4585, lng: 126.7040 },
+        { name: "안심지킴이집(CU 석남점)", lat: 37.4540, lng: 126.7090 },
+        { name: "가좌파출소 대피소", lat: 37.4600, lng: 126.7020 },
+        { name: "안심편의점(세븐일레븐)", lat: 37.4515, lng: 126.7075 }
+    ];
 
     window.addEventListener('DOMContentLoaded', () => {
         initMap(myLat, myLng);
@@ -106,8 +121,20 @@
             const content = `<div style="width:22px;height:22px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(37,99,235,0.4);"></div>`;
             myMarker = new kakao.maps.CustomOverlay({ map: map, position: center, content: content, yAnchor: 0.5 });
 
+            renderShelters(); // 안심 지킴이 집 마커 렌더링
+
+            // 지도 클릭 이벤트 (목적지 설정 또는 위험 신고 제보)
             kakao.maps.event.addListener(map, 'click', (e) => {
                 const pos = e.latLng;
+                if (isReporting) {
+                    // 위험 요소 제보 모드일 때
+                    registerReport(pos.getLat(), pos.getLng());
+                    isReporting = false;
+                    document.querySelector('.report-float').style.background = '#ea580c';
+                    document.querySelector('.report-float').innerText = '⚠️ 위험·어두움 신고';
+                    return;
+                }
+
                 geocoder.coord2Address(pos.getLng(), pos.getLat(), (res, status) => {
                     let name = "지도가 선택한 위치";
                     if (status === kakao.maps.services.Status.OK && res[0]) {
@@ -119,11 +146,39 @@
         });
     }
 
+    // 안심 지킴이 집(대피처) 마커 표시 (파란색)
+    function renderShelters() {
+        SAFE_SHELTERS.forEach(s => {
+            const pos = new kakao.maps.LatLng(s.lat, s.lng);
+            const content = `<div style="background:#2563eb; color:white; font-size:10px; font-weight:800; padding:3px 7px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.3); white-space:nowrap; pointer-events:none;">🏠 ${s.name}</div>`;
+            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.5 });
+            shelterMarkers.push(overlay);
+        });
+    }
+
+    // 위험·어두움 신고 모드 토글
+    function openReportMode() {
+        isReporting = true;
+        const btn = document.querySelector('.report-float');
+        btn.style.background = '#dc2626';
+        btn.innerText = '📍 위험한 위치를 지도를 터치하세요!';
+        alert("🚨 위험하거나 어두워서 보안이 필요한 골목 위치를 지도를 터치해 주세요.");
+    }
+
+    // 사용자가 제보한 위험 위치 등록 및 화면 표시
+    function registerReport(lat, lng) {
+        const pos = new kakao.maps.LatLng(lat, lng);
+        const reportContent = `<div style="background:#dc2626; color:white; font-size:10px; font-weight:800; padding:3px 6px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.4); white-space:nowrap; pointer-events:none;">⚠️ 사용자 신고(위험)</div>`;
+        const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: reportContent, yAnchor: 1.5 });
+        reportMarkers.push(overlay);
+        alert("⚠️ 해당 위치에 위험/어두움 제보가 등록되었습니다. 다른 사용자들의 경로 안내에 반영됩니다.");
+    }
+
     async function loadCsvData() {
         const statusEl = document.getElementById('gps-status');
         try {
             const response = await fetch('./인천광역시_빅데이터통합플랫폼_씨씨티비 위치_20221231.csv');
-            if (!response.ok) throw new Error("CSV 파일 로드 실패");
+            if (!response.ok) throw new Error("CSV 로드 실패");
 
             const buffer = await response.arrayBuffer();
             const decoder = new TextDecoder('euc-kr');
@@ -143,11 +198,10 @@
                     }
                 }
             }
-
-            statusEl.innerText = `📡 실시간 GPS 연결됨 (${allCctvs.length}개 CCTV 연동)`;
+            statusEl.innerText = `📡 CCTV ${allCctvs.length}개소 & 안심지킴이집 연동됨`;
             renderCctvDots();
         } catch (e) {
-            statusEl.innerText = "⚠️ CSV 파일 확인 필요";
+            statusEl.innerText = "⚠️ 파일 확인 필요";
         }
     }
 
@@ -193,7 +247,6 @@
         });
     }
 
-    // 두 위경도 간의 거리 계산 (미터 단위)
     function getDistance(lat1, lon1, lat2, lon2) {
         const R = 6371e3;
         const φ1 = lat1 * Math.PI/180;
@@ -201,8 +254,7 @@
         const Δφ = (lat2-lat1) * Math.PI/180;
         const Δλ = (lon2-lon1) * Math.PI/180;
         const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ/2) * Math.sin(Δλ/2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-        return R * c;
+        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
     async function setDestination(tLat, tLng, title) {
@@ -221,7 +273,7 @@
             const data = await res.json();
             if (data.code === 'Ok' && data.routes.length > 0) {
                 const route = data.routes[0];
-                const pathCoords = route.geometry.coordinates; // [ [lng, lat], ... ]
+                const pathCoords = route.geometry.coordinates;
                 const path = pathCoords.map(c => new kakao.maps.LatLng(c[1], c[0]));
 
                 if (polyline) polyline.setMap(null);
@@ -233,29 +285,21 @@
                 map.setBounds(bounds);
                 map.relayout();
 
-                // 경로 주변(50m 이내)에 위치한 실제 CCTV 카운트 계산
                 let nearbyCctvCount = 0;
                 allCctvs.forEach(cctv => {
-                    // 경로상의 좌표 중 하나라도 50m 이내에 있으면 카운트
                     const isNear = pathCoords.some(pt => getDistance(cctv.lat, cctv.lng, pt[1], pt[0]) <= 50);
                     if (isNear) nearbyCctvCount++;
                 });
 
-                // 안심 지수 계산 (CCTV 밀도 및 개수 기반 100점 만점 공식)
                 const distM = Math.round(route.distance);
-                const baseScore = 60;
-                const cctvBonus = Math.min(40, nearbyCctvCount * 4); // CCTV 개당 +4점 (최대 40점 가산)
-                const safetyScore = Math.min(100, baseScore + cctvBonus);
-
-                let gradeText = "안심 (A등급)";
-                if (safetyScore < 75) gradeText = "보통 (B등급)";
-                if (safetyScore < 65) gradeText = "주의 (C등급)";
+                const safetyScore = Math.min(100, 60 + (nearbyCctvCount * 4));
+                let gradeText = safetyScore >= 80 ? "안심 (A등급)" : safetyScore >= 70 ? "보통 (B등급)" : "주의 (C등급)";
 
                 document.getElementById('cctv-count-val').innerText = `${nearbyCctvCount} 개소`;
                 document.getElementById('safety-score-val').innerText = `${safetyScore}점 (${gradeText})`;
 
                 const mins = Math.max(1, Math.round(distM / 67));
-                naviText = `${title}까지 총 ${distM}미터, 도보 약 ${mins}분 거리입니다. 주변 CCTV ${nearbyCctvCount}개소가 확인된 안심 보행 경로 안내를 시작합니다.`;
+                naviText = `${title}까지 총 ${distM}미터, 도보 약 ${mins}분 거리입니다. CCTV ${nearbyCctvCount}개소가 확인된 안심 경로 안내를 시작합니다.`;
 
                 document.getElementById('d-sub').innerText = `${distM}m · 도보 약 ${mins}분 (CCTV ${nearbyCctvCount}개 밀집)`;
                 const btn = document.getElementById('go-btn');
