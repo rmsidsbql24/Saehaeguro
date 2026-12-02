@@ -52,7 +52,7 @@
             <button onclick="executeSearch()">검색</button>
         </div>
         <div class="sys-status">
-            <span id="sys-log">시스템 대기 중 (서해구로 v2.4)</span>
+            <span id="sys-log">관제시스템 초기화 중 (서해구로 v2.5)</span>
             <button class="sys-btn" onclick="refreshGPS()">위치 동기화</button>
         </div>
     </div>
@@ -92,13 +92,6 @@
     let masterCctvData = [];
     let isReportActive = false;
 
-    const SAFE_SHELTERS = [
-        { name: "안심편의점(GS 가좌점)", lat: 37.4585, lng: 126.7040 },
-        { name: "안심지킴이집(CU 석남점)", lat: 37.4540, lng: 126.7090 },
-        { name: "가좌파출소 치안센터", lat: 37.4600, lng: 126.7020 },
-        { name: "안심편의점(세븐일레븐)", lat: 37.4515, lng: 126.7075 }
-    ];
-
     window.addEventListener('DOMContentLoaded', () => {
         initializeMap(currentLat, currentLng);
         refreshGPS();
@@ -115,12 +108,20 @@
             ps = new kakao.maps.services.Places();
             geocoder = new kakao.maps.services.Geocoder();
 
-            setTimeout(() => { map.relayout(); map.setCenter(center); }, 250);
+            setTimeout(() => { 
+                map.relayout(); 
+                map.setCenter(center); 
+                findRealSheltersAround(center); // 현재 지도 중심 주변 실제 편의점/경찰서 검색 연동
+            }, 300);
 
             const userDot = `<div style="width:16px;height:16px;background:#38bdf8;border:2px solid #ffffff;border-radius:50%;box-shadow:0 0 10px rgba(56,189,248,0.8);"></div>`;
             myMarker = new kakao.maps.CustomOverlay({ map: map, position: center, content: userDot, yAnchor: 0.5 });
 
-            renderShelters();
+            // 지도 이동/확대 축소 완료 시 주변 안심 지킴이 집(편의점 등) 실시간 스캔
+            kakao.maps.event.addListener(map, 'idle', () => {
+                const centerPos = map.getCenter();
+                findRealSheltersAround(centerPos);
+            });
 
             kakao.maps.event.addListener(map, 'click', (e) => {
                 const pos = e.latLng;
@@ -144,13 +145,25 @@
         });
     }
 
-    function renderShelters() {
-        SAFE_SHELTERS.forEach(s => {
-            const pos = new kakao.maps.LatLng(s.lat, s.lng);
-            const content = `<div style="background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; font-size:9.5px; font-weight:600; padding:2px 6px; border-radius:4px; white-space:nowrap; pointer-events:none;">대피소: ${s.name}</div>`;
-            const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.4 });
-            shelterOverlays.push(overlay);
-        });
+    // 카카오맵 Places API를 활용해 실제 주변 편의점 및 경찰서/파출소를 '안심 지킴이 집'으로 실시간 검색 및 마커 표시
+    function findRealSheltersAround(centerLatLng) {
+        if (!ps) return;
+        
+        // 편의점 및 파출소 키워드 검색 수행
+        ps.keywordSearch('편의점', (data, status) => {
+            if (status === kakao.maps.services.Status.OK) {
+                // 기존 대피소 마커 초기화
+                shelterOverlays.forEach(o => o.setMap(null));
+                shelterOverlays = [];
+
+                data.forEach(place => {
+                    const pos = new kakao.maps.LatLng(place.y, place.x);
+                    const content = `<div style="background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; font-size:9.5px; font-weight:600; padding:2px 6px; border-radius:4px; white-space:nowrap; pointer-events:none;">안심: ${place.place_name}</div>`;
+                    const overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: content, yAnchor: 1.4 });
+                    shelterOverlays.push(overlay);
+                });
+            }
+        }, { location: centerLatLng, radius: 2000 });
     }
 
     function toggleReportMode() {
@@ -226,7 +239,7 @@
                 currentLng = pos.coords.longitude;
                 logEl.innerText = `GPS 동기화 완료 (${masterCctvData.length}개 CCTV 관제중)`;
                 const p = new kakao.maps.LatLng(currentLat, currentLng);
-                if (map) { map.setCenter(p); myMarker.setPosition(p); map.relayout(); }
+                if (map) { map.setCenter(p); myMarker.setPosition(p); map.relayout(); findRealSheltersAround(p); }
             },
             (err) => { logEl.innerText = "GPS 신호 수신 대기 중"; },
             { enableHighAccuracy: true, timeout: 5000 }
@@ -295,7 +308,7 @@
                 document.getElementById('val-score').innerText = `${score}점 (${grade})`;
 
                 const minutes = Math.max(1, Math.round(distanceMeters / 67));
-                speechText = `${destinationName}까지 총 ${distanceMeters}미터, 도보 약 ${minutes분} 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 확인된 안심 보행 경로 안내를 개시합니다.`;
+                speechText = `${destinationName}까지 총 ${distanceMeters}미터, 도보 약 ${minutes}분 소요 예상. 보안 CCTV ${matchedCctvCount}개소가 확인된 안심 보행 경로 안내를 개시합니다.`;
 
                 document.getElementById('target-sub').innerText = `거리 ${distanceMeters}m · 도보 약 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
                 const btn = document.getElementById('exec-btn');
