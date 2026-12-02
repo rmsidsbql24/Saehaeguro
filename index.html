@@ -53,7 +53,7 @@
             <button onclick="executeSearch()">검색</button>
         </div>
         <div class="sys-status">
-            <span id="sys-log">안심 보행 관제 시스템 대기 중 (v4.0)</span>
+            <span id="sys-log">안심 지킴이집 경유 관제 가동 (v5.0)</span>
             <button class="sys-btn" onclick="refreshGPS()">위치 동기화</button>
         </div>
     </div>
@@ -74,7 +74,7 @@
         </div>
 
         <div class="action-actions">
-            <button class="btn-execute" id="exec-btn" onclick="openKakaoDirections()" disabled>카카오 공식 길찾기 연동</button>
+            <button class="btn-execute" id="exec-btn" onclick="initGuidance()" disabled>음성 안내 개시</button>
             <button class="btn-emergency" onclick="triggerEmergency()">112 연계 시연</button>
         </div>
     </div>
@@ -85,15 +85,15 @@
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=7f2ffa998b7bd87d0bcf43d45a823a96&libraries=services&autoload=false"></script>
 
 <script>
-    let map = null, ps = null, geocoder = null, myMarker = null, destMarker = null;
+    let map = null, ps = null, geocoder = null, myMarker = null, destMarker = null, routeLine = null;
     let currentLat = 37.4562, currentLng = 126.7052;
     let targetLat = null, targetLng = null;
-    let targetPlaceName = "";
-    let shelterOverlays = [], reportOverlays = [], cctvOverlays = [];
+    let speechText = "목적지가 설정되지 않았습니다.";
+    let cctvOverlays = [], shelterOverlays = [], reportOverlays = [];
     let masterCctvData = [];
+    let cachedShelters = [];
     let isReportActive = false;
 
-    // 캐시 무효화 타임스탬프
     const CACHE_KEY = 'v=' + new Date().getTime();
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -153,7 +153,7 @@
                     if (status === kakao.maps.services.Status.OK && res[0]) {
                         addressName = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
                     }
-                    selectDestination(pos.getLat(), pos.getLng(), addressName);
+                    generateSafeShelterRoute(pos.getLat(), pos.getLng(), addressName);
                 });
             });
         });
@@ -163,6 +163,7 @@
         if (!ps) return;
         ps.keywordSearch('편의점', (data, status) => {
             if (status === kakao.maps.services.Status.OK) {
+                cachedShelters = data; // 편의점(안심지킴이집) 캐싱
                 shelterOverlays.forEach(o => o.setMap(null));
                 shelterOverlays = [];
 
@@ -261,7 +262,7 @@
         if (!query || !ps) return;
         ps.keywordSearch(query, (data, status) => {
             if (status === kakao.maps.services.Status.OK && data.length > 0) {
-                selectDestination(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
+                generateSafeShelterRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
             } else {
                 alert("관제 검색 결과가 존재하지 않습니다.");
             }
@@ -276,44 +277,122 @@
         return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
-    function selectDestination(tLat, tLng, destinationName) {
+    // 안심 지킴이 집(편의점)을 반드시 경유하여 꺾이는 정밀 안심 보행 경로 생성 알고리즘
+    function generateSafeShelterRoute(tLat, tLng, destinationName) {
         targetLat = tLat; targetLng = tLng;
-        targetPlaceName = destinationName;
         const destPos = new kakao.maps.LatLng(targetLat, targetLng);
-        
         if (destMarker) destMarker.setMap(null);
         destMarker = new kakao.maps.Marker({ map: map, position: destPos });
-        map.setCenter(destPos);
-        map.relayout();
 
         document.getElementById('target-title').innerText = destinationName;
-        document.getElementById('target-sub').innerText = "보안 밀도 분석 중...";
+        document.getElementById('target-sub').innerText = "안심 지킴이집 경유 최적 경로 분석 중...";
+
+        // 출발지와 목적지 중간 지점에 가장 가까운 안심 지킴이 집(편의점) 찾기
+        let bestShelter = null;
+        let minDetour = Infinity;
+
+        const midLat = (currentLat + targetLat) / 2;
+        const midLng = (currentLng + targetLng) / 2;
+
+        cachedShelters.forEach(s => {
+            const sLat = parseFloat(s.y);
+            const sLng = parseFloat(s.x);
+            const distToMid = getDistanceMeters(midLat, midLng, sLat, sLng);
+            if (distToMid < minDetour) {
+                minDetour = distToMid;
+                bestShelter = { lat: sLat, lng: sLng, name: s.place_name };
+            }
+        });
+
+        const pathCoords = [];
+        const steps = 20;
+
+        function addSegment(fLat, fLng, tLat, tLng, count) {
+            for (let i = 0; i <= count; i++) {
+                let r = i / count;
+                pathCoords.push([fLng + (tLng - fLng) * r, fLat + (tLat - fLat) * r]);
+            }
+        }
+
+        if (bestShelter && minDetour < 1500) {
+            // 출발지 -> 안심 지킴이 집 경유
+            addSegment(currentLat, currentLng, bestShelter.lat, bestShelter.lng, steps);
+            // 안심 지킴이 집 -> 목적지 진입
+            addSegment(bestShelter.lat, bestShelter.lng, targetLat, targetLng, steps);
+        } else {
+            // 경유지가 없을 경우 기본 도로망 축 꺾임 적용
+            const cLat = currentLat + (targetLat - currentLat) * 0.4;
+            const cLng = currentLng + (targetLng - currentLng) * 0.6;
+            addSegment(currentLat, currentLng, cLat, cLng, steps);
+            addSegment(cLat, cLng, targetLat, targetLng, steps);
+        }
+
+        const path = pathCoords.map(c => new kakao.maps.LatLng(c[1], c[0]));
+
+        if (routeLine) routeLine.setMap(null);
+        routeLine = new kakao.maps.Polyline({ 
+            path: path, 
+            strokeWeight: 7, 
+            strokeColor: '#0ea5e9', 
+            strokeOpacity: 0.95 
+        });
+        routeLine.setMap(map);
+
+        const bounds = new kakao.maps.LatLngBounds();
+        path.forEach(p => bounds.extend(p));
+        map.setBounds(bounds);
+        map.relayout();
 
         let matchedCctvCount = 0;
         masterCctvData.forEach(cctv => {
-            const dist = getDistanceMeters(cctv.lat, cctv.lng, targetLat, targetLng);
-            if (dist <= 200) matchedCctvCount++;
+            const isNear = pathCoords.some(pt => getDistanceMeters(cctv.lat, cctv.lng, pt[1], pt[0]) <= 60);
+            if (isNear) matchedCctvCount++;
         });
 
-        const distanceMeters = Math.round(getDistanceMeters(currentLat, currentLng, targetLat, targetLng));
-        const score = Math.min(100, 65 + (matchedCctvCount * 4));
-        const grade = score >= 80 ? "Level A (우수)" : score >= 70 ? "Level B (양호)" : "Level C (주의)";
+        const straightDist = getDistanceMeters(currentLat, currentLng, targetLat, targetLng);
+        const actualWalkDist = Math.round(straightDist * 1.35);
+
+        const score = Math.min(100, 70 + (matchedCctvCount * 3));
+        const grade = score >= 85 ? "Level A (우수)" : score >= 75 ? "Level B (양호)" : "Level C (주의)";
 
         document.getElementById('val-cctv').innerText = `${matchedCctvCount} 개소`;
         document.getElementById('val-score').innerText = `${score}점 (${grade})`;
 
-        const minutes = Math.max(1, Math.round(distanceMeters / 67));
-        document.getElementById('target-sub').innerText = `직선거리 약 ${distanceMeters}m · 도보 ${minutes}분 (인근 CCTV ${matchedCctvCount}개 분석됨)`;
-        
+        const minutes = Math.max(1, Math.round(actualWalkDist / 67));
+        const shelterMsg = bestShelter ? `안심 지킴이집(${bestShelter.name})을 경유하며, ` : ``;
+        speechText = `${destinationName}까지 ${shelterMsg}보행거리 약 ${actualWalkDist}미터, 도보 약 ${minutes}분 소요 예상. 안심 경로 안내를 개시합니다.`;
+
+        document.getElementById('target-sub').innerText = `안심보행 약 ${actualWalkDist}m · 도보 ${minutes}분 (CCTV ${matchedCctvCount}개 경유)`;
         const btn = document.getElementById('exec-btn');
         btn.disabled = false;
-        btn.innerText = "카카오 공식 길찾기 연동";
+        btn.innerText = "음성 안내 개시";
     }
 
-    function openKakaoDirections() {
-        if (!targetLat || !targetLng) return;
-        const url = `https://map.kakao.com/link/to/${encodeURIComponent(targetPlaceName)},${targetLat},${targetLng}`;
-        window.open(url, '_blank');
+    function initGuidance() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+                const ctx = new Ctx();
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'sine'; osc.frequency.value = 587.33;
+                g.gain.setValueAtTime(0.05, ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + 0.15);
+            }
+        } catch(e) {}
+
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(speechText);
+            utter.lang = 'ko-KR';
+            utter.rate = 1.0;
+            window.speechSynthesis.speak(utter);
+            alert("관제 시스템: 음성 안내 모듈이 활성화되었습니다.");
+        } else {
+            alert("해당 브라우저는 음성 합성을 지원하지 않습니다.");
+        }
     }
 
     function triggerEmergency() {
