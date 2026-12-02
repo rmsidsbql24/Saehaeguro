@@ -2,261 +2,53 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
-    <title>새해구로 - 실시간 안심 내비게이션</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>새해구로 - 안심 보행 내비게이션</title>
     <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
-        html, body {
-            width: 100%;
-            height: 100%;
-            background: #0f172a;
-            overflow: hidden;
-        }
-        .app-wrap {
-            width: 100%;
-            height: 100dvh;
-            max-width: 480px;
-            margin: 0 auto;
-            position: relative;
-            background: #e2e8f0;
-            display: flex;
-            flex-direction: column;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; -webkit-tap-highlight-color: transparent; }
+        html, body { width: 100%; height: 100%; background: #0f172a; overflow: hidden; }
+        .app { width: 100%; height: 100dvh; max-width: 480px; margin: 0 auto; position: relative; background: #e2e8f0; display: flex; flex-direction: column; }
+        #map { width: 100%; height: 100%; position: absolute; inset: 0; z-index: 1; }
+        
+        .panel { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 20; background: rgba(255,255,255,0.96); backdrop-filter: blur(8px); border-radius: 14px; padding: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
+        .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
+        .search-row input { flex: 1; height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 13px; outline: none; }
+        .search-row button { height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #16a34a; color: #fff; font-weight: 700; cursor: pointer; }
+        
+        .status-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #475569; font-weight: 600; background: #f1f5f9; padding: 6px 10px; border-radius: 6px; }
+        .gps-btn { background: #2563eb; color: #fff; border: none; padding: 4px 8px; border-radius: 5px; font-weight: 750; cursor: pointer; }
 
-        /* 지도 캔버스 */
-        #map {
-            width: 100%;
-            height: 100%;
-            position: absolute;
-            inset: 0;
-            z-index: 1;
-            touch-action: pan-x pan-y pinch-zoom;
-        }
-
-        /* 상단 컨트롤 바 */
-        .top-bar {
-            position: absolute;
-            top: 12px;
-            left: 12px;
-            right: 12px;
-            z-index: 20;
-            background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(10px);
-            border-radius: 16px;
-            padding: 12px;
-            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.16);
-        }
-        .search-group {
-            display: flex;
-            gap: 6px;
-            margin-bottom: 8px;
-        }
-        .search-group input {
-            flex: 1;
-            height: 40px;
-            padding: 0 12px;
-            border-radius: 10px;
-            border: 1px solid #cbd5e1;
-            background: #f8fafc;
-            font-size: 13.5px;
-            color: #0f172a;
-            outline: none;
-        }
-        .search-group button {
-            height: 40px;
-            padding: 0 14px;
-            border-radius: 10px;
-            border: none;
-            background: #16a34a;
-            color: #fff;
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .status-strip {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            background: #f1f5f9;
-            padding: 6px 10px;
-            border-radius: 9px;
-            font-size: 11.5px;
-            font-weight: 600;
-            color: #334155;
-        }
-        .gps-btn {
-            border: none;
-            background: #2563eb;
-            color: #fff;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 5px 9px;
-            border-radius: 7px;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-
-        /* 실시간 내비 안내 배너 (경로 탐색 후 활성화) */
-        .navi-banner {
-            display: none;
-            position: absolute;
-            top: 114px;
-            left: 12px;
-            right: 12px;
-            z-index: 20;
-            background: #0f172a;
-            color: #fff;
-            border-radius: 14px;
-            padding: 12px 14px;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
-            border: 1px solid #334155;
-        }
-        .navi-banner.active {
-            display: block;
-        }
-        .navi-banner-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 4px;
-        }
-        .navi-step-title {
-            font-size: 15px;
-            font-weight: 800;
-            color: #4ade80;
-        }
-        .navi-dist-badge {
-            font-size: 12px;
-            font-weight: 700;
-            background: rgba(34, 197, 94, 0.2);
-            color: #86efac;
-            padding: 3px 8px;
-            border-radius: 8px;
-        }
-        .navi-step-sub {
-            font-size: 12px;
-            color: #cbd5e1;
-        }
-
-        /* 하단 시트 */
-        .bottom-sheet {
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            z-index: 20;
-            background: #ffffff;
-            border-top-left-radius: 22px;
-            border-top-right-radius: 22px;
-            padding: 16px;
-            box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.12);
-        }
-        .dest-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 4px;
-        }
-        .dest-name {
-            font-size: 14.5px;
-            font-weight: 800;
-            color: #0f172a;
-            max-width: 68%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .dest-meta {
-            font-size: 12.5px;
-            font-weight: 800;
-            color: #16a34a;
-        }
-        .dest-desc {
-            font-size: 11.5px;
-            color: #64748b;
-            margin-bottom: 12px;
-        }
-        .btn-row {
-            display: flex;
-            gap: 8px;
-        }
-        .btn-primary {
-            flex: 2;
-            height: 46px;
-            border: none;
-            border-radius: 12px;
-            background: #16a34a;
-            color: #fff;
-            font-size: 14px;
-            font-weight: 800;
-            cursor: pointer;
-        }
-        .btn-primary:disabled {
-            background: #94a3b8;
-            cursor: not-allowed;
-        }
-        .btn-sos {
-            flex: 1;
-            height: 46px;
-            border: none;
-            border-radius: 12px;
-            background: #ef4444;
-            color: #fff;
-            font-size: 13px;
-            font-weight: 800;
-            cursor: pointer;
-        }
+        .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; background: #fff; border-top-left-radius: 20px; border-top-right-radius: 20px; padding: 16px; box-shadow: 0 -4px 20px rgba(0,0,0,0.1); }
+        .dest-title { font-size: 14px; font-weight: 800; color: #0f172a; margin-bottom: 4px; }
+        .dest-sub { font-size: 11.5px; color: #64748b; margin-bottom: 12px; }
+        .btn-flex { display: flex; gap: 8px; }
+        .btn-go { flex: 2; height: 44px; border: none; border-radius: 10px; background: #16a34a; color: #fff; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+        .btn-go:disabled { background: #94a3b8; cursor: not-allowed; }
+        .btn-sos { flex: 1; height: 44px; border: none; border-radius: 10px; background: #ef4444; color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; }
     </style>
 </head>
 <body>
 
-<div class="app-wrap">
+<div class="app">
     <div id="map"></div>
 
-    <!-- 상단 검색 & GPS 제어 -->
-    <div class="top-bar">
-        <div class="search-group">
-            <input type="text" id="keyword-input" placeholder="목적지 검색 또는 지도를 직접 터치" onkeypress="if(event.key==='Enter') searchPlace()">
-            <button onclick="searchPlace()">검색</button>
+    <div class="panel">
+        <div class="search-row">
+            <input type="text" id="keyword" placeholder="목적지 검색 (예: 인천시청)" onkeypress="if(event.key==='Enter') doSearch()">
+            <button onclick="doSearch()">검색</button>
         </div>
-        <div class="status-strip">
-            <span id="gps-label">📡 위치 확인 대기 중</span>
-            <button class="gps-btn" onclick="requestRealGPS(true)">📍 내 위치 잡기</button>
+        <div class="status-row">
+            <span id="gps-status">📡 지도 준비 완료 (기본 위치)</span>
+            <button class="gps-btn" onclick="tryGetGPS()">📍 GPS 다시 요청</button>
         </div>
     </div>
 
-    <!-- 안내 시작 시 상단에 뜨는 실시간 음성·동선 배너 -->
-    <div id="navi-banner" class="navi-banner">
-        <div class="navi-banner-top">
-            <span class="navi-step-title" id="banner-title">안내 준비 완료</span>
-            <span class="navi-dist-badge" id="banner-dist">-</span>
-        </div>
-        <div class="navi-step-sub" id="banner-sub">다음 동선을 음성으로 안내합니다.</div>
-    </div>
-
-    <!-- 하단 컨트롤 시트 -->
     <div class="bottom-sheet">
-        <div class="dest-header">
-            <span class="dest-name" id="dest-title">지도를 터치해 목적지를 정하세요</span>
-            <span class="dest-meta" id="dest-meta"></span>
-        </div>
-        <div class="dest-desc" id="dest-desc">
-            손가락으로 지도를 자유롭게 움직이고, 원하는 지점을 짚으면 최단 보행 경로를 찾습니다.
-        </div>
-        <div class="btn-row">
-            <button class="btn-primary" id="voice-start-btn" onclick="startOrReplayVoiceNavi()" disabled>
-                🔊 음성 안내 시작
-            </button>
-            <button class="btn-sos" onclick="demoPoliceCall()">
-                🚨 112 시연
-            </button>
+        <div class="dest-title" id="d-title">지도를 터치하거나 목적지를 검색하세요</div>
+        <div class="dest-sub" id="d-sub">원하는 곳을 터치하면 실제 보행자 최단 경로를 그립니다.</div>
+        <div class="btn-flex">
+            <button class="btn-go" id="go-btn" onclick="startVoiceNavi()" disabled>🔊 음성 안내 시작</button>
+            <button class="btn-sos" onclick="alert('🚨 [시연용] 112 신고 신호가 가상 센터로 전송되었습니다.')">🚨 112 시연</button>
         </div>
     </div>
 </div>
@@ -264,188 +56,100 @@
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=7f2ffa998b7bd87d0bcf43d45a823a96&libraries=services&autoload=false"></script>
 
 <script>
-    let map = null;
-    let ps = null;
-    let geocoder = null;
-    let myOverlay = null;
-    let destMarker = null;
-    let routeLine = null;
-    let watchId = null;
+    let map = null, ps = null, geocoder = null, myMarker = null, destMarker = null, polyline = null;
+    let myLat = 37.4562, myLng = 126.7052; // 인천 기본 중심 좌표 (GPS 안 와도 이 좌표로 즉시 작동)
+    let destLat = null, destLng = null;
+    let naviText = "목적지를 선택해 주세요.";
 
-    let myLat = null;
-    let myLng = null;
-    let destLat = null;
-    let destLng = null;
-
-    let steps = [];
-    let spokenStepIdx = new Set();
-    let currentInstructionText = "";
-    let isNavigating = false;
-
-    // 1. 앱 초기화: 지도 먼저 띄우고 즉시 GPS 요청
     window.addEventListener('DOMContentLoaded', () => {
-        initMap(37.4562, 126.7052);
-        requestRealGPS(false);
+        initMap(myLat, myLng);
+        tryGetGPS();
     });
 
     function initMap(lat, lng) {
         if (typeof kakao === 'undefined' || !kakao.maps) return;
-
         kakao.maps.load(() => {
             const container = document.getElementById('map');
             const center = new kakao.maps.LatLng(lat, lng);
-
-            map = new kakao.maps.Map(container, {
-                center: center,
-                level: 3,
-                draggable: true,
-                scrollwheel: true
-            });
-            map.setDraggable(true);
-            map.setZoomable(true);
-
+            map = new kakao.maps.Map(container, { center: center, level: 3, draggable: true, scrollwheel: true });
+            
             ps = new kakao.maps.services.Places();
             geocoder = new kakao.maps.services.Geocoder();
 
-            setTimeout(() => {
-                map.relayout();
-                map.setCenter(center);
-            }, 150);
+            setTimeout(() => { map.relayout(); map.setCenter(center); }, 200);
 
-            const dotHtml = `<div style="width:18px;height:18px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 4px rgba(37,99,235,0.35);pointer-events:none;"></div>`;
-            myOverlay = new kakao.maps.CustomOverlay({
-                map: map,
-                position: center,
-                content: dotHtml,
-                yAnchor: 0.5
-            });
+            const content = `<div style="width:18px;height:18px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 4px rgba(37,99,235,0.3);"></div>`;
+            myMarker = new kakao.maps.CustomOverlay({ map: map, position: center, content: content, yAnchor: 0.5 });
 
-            // 지도 터치 시 목적지 지정
             kakao.maps.event.addListener(map, 'click', (e) => {
                 const pos = e.latLng;
                 geocoder.coord2Address(pos.getLng(), pos.getLat(), (res, status) => {
-                    let name = "지도에서 선택한 위치";
+                    let name = "지도가 선택한 위치";
                     if (status === kakao.maps.services.Status.OK && res[0]) {
                         name = res[0].road_address ? res[0].road_address.address_name : res[0].address.address_name;
                     }
-                    buildRoute(pos.getLat(), pos.getLng(), name);
+                    setDestination(pos.getLat(), pos.getLng(), name);
                 });
             });
         });
     }
 
-    // 2. 실제 GPS 위치 요청 및 실시간 추적
-    function requestRealGPS(isUserClick) {
-        const label = document.getElementById('gps-label');
-
+    function tryGetGPS() {
+        const st = document.getElementById('gps-status');
         if (!navigator.geolocation) {
-            label.innerText = "❌ GPS 미지원 기기";
-            if (isUserClick) alert("이 브라우저는 GPS 기능을 지원하지 않습니다.");
+            st.innerText = "⚠️ GPS 미지원 기기 (기본 위치 사용)";
             return;
         }
 
-        // HTTPS 보안 연결 체크 (HTTP 환경에서는 브라우저가 GPS를 원천 차단함)
-        if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
-            label.innerText = "⚠️ HTTPS 보안 주소 필요";
-            if (isUserClick) alert("GPS는 https:// 주소에서만 작동합니다.");
-            return;
-        }
-
-        label.innerText = "⏳ 실제 GPS 수신 중...";
-
+        st.innerText = "⏳ GPS 위치 가져오는 중...";
         navigator.geolocation.getCurrentPosition(
             (pos) => {
-                updateMyPosition(pos.coords.latitude, pos.coords.longitude, true);
-                startWatchingGPS();
+                myLat = pos.coords.latitude;
+                myLng = pos.coords.longitude;
+                st.innerText = `📡 실제 GPS 연결됨`;
+                const p = new kakao.maps.LatLng(myLat, myLng);
+                if (map) { map.setCenter(p); myMarker.setPosition(p); }
             },
             (err) => {
-                let reason = "위치 권한 거부됨";
-                if (err.code === 2) reason = "GPS 신호 약함";
-                if (err.code === 3) reason = "GPS 응답 시간 초과";
-                label.innerText = `⚠️ ${reason}`;
-                if (isUserClick) {
-                    alert(`GPS를 가져올 수 없습니다 (${reason}).\n스마트폰 설정 > 위치 및 브라우저 권한에서 '위치 허용'을 켜주세요.`);
-                }
+                st.innerText = "⚠️ GPS 차단됨 (인천 중심 기본 위치 사용)";
             },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            { enableHighAccuracy: true, timeout: 5000 }
         );
     }
 
-    function startWatchingGPS() {
-        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-        watchId = navigator.geolocation.watchPosition(
-            (pos) => {
-                updateMyPosition(pos.coords.latitude, pos.coords.longitude, false);
-            },
-            null,
-            { enableHighAccuracy: true, maximumAge: 1000 }
-        );
-    }
-
-    function updateMyPosition(lat, lng, centerMap) {
-        myLat = lat;
-        myLng = lng;
-        document.getElementById('gps-label').innerText = `📡 실제 GPS 연결됨 (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-
-        if (map && myOverlay) {
-            const pos = new kakao.maps.LatLng(lat, lng);
-            myOverlay.setPosition(pos);
-            if (centerMap) {
-                map.setCenter(pos);
-                map.setLevel(3);
-            }
-        }
-
-        if (isNavigating && destLat !== null) {
-            checkLiveTurnAndDistance();
-        }
-    }
-
-    // 3. 검색 및 최단 보행 경로 탐색
-    function searchPlace() {
-        const kw = document.getElementById('keyword-input').value.trim();
+    function doSearch() {
+        const kw = document.getElementById('keyword').value.trim();
         if (!kw) return;
         ps.keywordSearch(kw, (data, status) => {
             if (status === kakao.maps.services.Status.OK && data.length > 0) {
-                buildRoute(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
+                setDestination(parseFloat(data[0].y), parseFloat(data[0].x), data[0].place_name);
             } else {
                 alert("검색 결과가 없습니다. 지도를 직접 터치해 보세요.");
             }
         });
     }
 
-    async function buildRoute(tLat, tLng, title) {
-        const sLat = myLat || 37.4562;
-        const sLng = myLng || 126.7052;
-        destLat = tLat;
-        destLng = tLng;
-
-        const destPos = new kakao.maps.LatLng(destLat, destLng);
+    async function setDestination(tLat, tLng, title) {
+        destLat = tLat; destLng = tLng;
+        const dPos = new kakao.maps.LatLng(destLat, destLng);
         if (destMarker) destMarker.setMap(null);
-        destMarker = new kakao.maps.Marker({ map: map, position: destPos });
+        destMarker = new kakao.maps.Marker({ map: map, position: dPos });
 
-        document.getElementById('dest-title').innerText = title;
-        document.getElementById('dest-meta').innerText = "탐색 중...";
-        document.getElementById('dest-desc').innerText = "최단 보행자 도로 경로를 계산하고 있습니다...";
+        document.getElementById('d-title').innerText = title;
+        document.getElementById('d-sub').innerText = "최단 보행 경로 계산 중...";
 
-        const url = `https://router.project-osrm.org/route/v1/foot/${sLng},${sLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
+        const url = `https://router.project-osrm.org/route/v1/foot/${myLng},${myLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
 
         try {
             const res = await fetch(url);
             const data = await res.json();
-
             if (data.code === 'Ok' && data.routes.length > 0) {
                 const route = data.routes[0];
                 const path = route.geometry.coordinates.map(c => new kakao.maps.LatLng(c[1], c[0]));
 
-                if (routeLine) routeLine.setMap(null);
-                routeLine = new kakao.maps.Polyline({
-                    path: path,
-                    strokeWeight: 7,
-                    strokeColor: '#16a34a',
-                    strokeOpacity: 0.95
-                });
-                routeLine.setMap(map);
+                if (polyline) polyline.setMap(null);
+                polyline = new kakao.maps.Polyline({ path: path, strokeWeight: 7, strokeColor: '#16a34a', strokeOpacity: 0.95 });
+                polyline.setMap(map);
 
                 const bounds = new kakao.maps.LatLngBounds();
                 path.forEach(p => bounds.extend(p));
@@ -453,124 +157,45 @@
 
                 const distM = Math.round(route.distance);
                 const mins = Math.max(1, Math.round(distM / 67));
-                steps = route.legs[0].steps;
-                spokenStepIdx.clear();
+                naviText = `${title}까지 총 ${distM}미터, 도보 약 ${mins}분 거리입니다. 최단 보행 경로 안내를 시작합니다.`;
 
-                const firstGuide = steps.length > 0 ? formatStepSpeech(steps[0]) : "목적지 방면으로 직진하세요";
-                currentInstructionText = `${title}까지 총 ${distM}미터, 도보 약 ${mins}분 거리입니다. 먼저 ${firstGuide}.`;
-
-                document.getElementById('dest-meta').innerText = `${distM}m · 약 ${mins}분`;
-                document.getElementById('dest-desc').innerText = firstGuide;
-                document.getElementById('banner-title').innerText = firstGuide;
-                document.getElementById('banner-dist').innerText = `${distM}m`;
-                document.getElementById('banner-sub').innerText = `${title} 방면 안내 중`;
-
-                const btn = document.getElementById('voice-start-btn');
+                document.getElementById('d-sub').innerText = `${distM}m · 도보 약 ${mins}분 (최단 경로)`;
+                const btn = document.getElementById('go-btn');
                 btn.disabled = false;
                 btn.innerText = "🔊 음성 안내 시작";
             } else {
-                alert("보행자 경로를 찾을 수 없는 위치입니다.");
+                alert("해당 위치까지 보행 경로를 찾을 수 없습니다.");
             }
         } catch (e) {
-            alert("경로 서버 연결에 실패했습니다.");
+            alert("경로 서버 통신 실패");
         }
     }
 
-    // 4. 모바일 오디오 잠금 해제 + 비프음 + 한국어 TTS 확실한 재생
-    function startOrReplayVoiceNavi() {
-        isNavigating = true;
-        document.getElementById('navi-banner').classList.add('active');
-        document.getElementById('voice-start-btn').innerText = "🔊 안내 음성 다시 듣기";
-
-        playUnlockTone();
-        speakKorean(currentInstructionText);
-    }
-
-    // 모바일 웹 오디오 컨텍스트 잠금 해제용 짧은 알림음
-    function playUnlockTone() {
+    function startVoiceNavi() {
         try {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return;
-            const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-            gain.gain.setValueAtTime(0.08, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.18);
-        } catch (e) {}
-    }
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+                const ctx = new AC();
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'sine'; osc.frequency.value = 587.33;
+                g.gain.setValueAtTime(0.05, ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + 0.15);
+            }
+        } catch(e) {}
 
-    function speakKorean(text) {
-        if (!text) return;
-        if (!('speechSynthesis' in window)) {
-            alert("현재 브라우저가 음성 합성을 지원하지 않습니다. 크롬 또는 사파리 브라우저로 열어주세요.");
-            return;
-        }
-        window.speechSynthesis.cancel();
-        setTimeout(() => {
-            const utter = new SpeechSynthesisUtterance(text);
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(naviText);
             utter.lang = 'ko-KR';
             utter.rate = 1.0;
-            utter.pitch = 1.0;
-            utter.volume = 1.0;
-
-            const voices = window.speechSynthesis.getVoices();
-            const ko = voices.find(v => v.lang.replace('_', '-').toLowerCase().includes('ko'));
-            if (ko) utter.voice = ko;
-
             window.speechSynthesis.speak(utter);
-        }, 60);
-    }
-
-    function formatStepSpeech(step) {
-        const d = Math.round(step.distance);
-        const mod = step.maneuver.modifier || "";
-        if (step.maneuver.type === "arrive") return "목적지 부근에 도착했습니다";
-        if (mod.includes("left")) return `${d}미터 이동 후 좌회전하세요`;
-        if (mod.includes("right")) return `${d}미터 이동 후 우회전하세요`;
-        return `${d}미터 직진하세요`;
-    }
-
-    // 실시간 이동 시 다음 회전 지점 접근 감지 및 자동 TTS 안내
-    function checkLiveTurnAndDistance() {
-        const remain = Math.round(calcDist(myLat, myLng, destLat, destLng));
-        document.getElementById('banner-dist').innerText = `남은 거리 ${remain}m`;
-
-        steps.forEach((step, idx) => {
-            if (spokenStepIdx.has(idx)) return;
-            const loc = step.maneuver.location;
-            if (!loc) return;
-            const dTurn = calcDist(myLat, myLng, loc[1], loc[0]);
-            if (dTurn < 25) {
-                spokenStepIdx.add(idx);
-                const msg = formatStepSpeech(step);
-                currentInstructionText = msg;
-                document.getElementById('banner-title').innerText = msg;
-                playUnlockTone();
-                speakKorean(msg);
-            }
-        });
-    }
-
-    function calcDist(lat1, lon1, lat2, lon2) {
-        const R = 6371000;
-        const p1 = lat1 * Math.PI / 180;
-        const p2 = lat2 * Math.PI / 180;
-        const dp = (lat2 - lat1) * Math.PI / 180;
-        const dl = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    function demoPoliceCall() {
-        playUnlockTone();
-        speakKorean("긴급 호출 시연 알림입니다. 실제 경찰에 접수되지 않습니다.");
-        alert("🚨 [시연용 테스트]\n실제 112에는 접수되지 않는 시연 버튼입니다.");
+            alert("🔊 음성 안내가 시작되었습니다.");
+        } else {
+            alert("이 브라우저는 음성 합성을 지원하지 않습니다.");
+        }
     }
 </script>
 
